@@ -314,11 +314,11 @@ vim.api.nvim_create_autocmd("FileType", {
 -- WARNING: On Neovim 0.12.x, runtime queries may mismatch with another parser
 -- candidate on runtimepath. Pin parsers for languages that hit query/parser
 -- mismatches in practice (e.g. vim highlights.scm: Invalid node type "tab").
--- Parsers are .dll on Windows and .so elsewhere.
-local parser_ext = vim.fn.has("win32") == 1 and ".dll" or ".so"
+-- nvim-treesitter names the parsers it builds .so on every platform, Windows included
+-- (only the parsers bundled with Neovim are .dll there).
 for lang, parser_path in pairs({
-  lua = vim.fn.stdpath("data") .. "/site/parser/lua" .. parser_ext,
-  vim = vim.fn.stdpath("data") .. "/site/parser/vim" .. parser_ext,
+  lua = vim.fn.stdpath("data") .. "/site/parser/lua.so",
+  vim = vim.fn.stdpath("data") .. "/site/parser/vim.so",
 }) do
   if vim.uv.fs_stat(parser_path) then
     pcall(vim.treesitter.language.add, lang, { path = parser_path })
