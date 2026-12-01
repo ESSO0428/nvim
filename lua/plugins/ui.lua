@@ -385,18 +385,20 @@ return {
     event = "User FileOpened",
     config = function()
       require("scrollbar").setup({
-        show = true,
-        handle = {
-          text = " ",
-          color = "#928374",
-          hide_if_all_visible = true
+        scrollbar = {
+          show = true,
+          thumb = {
+            text = " ",
+            highlight = { bg = "#928374" },
+            hide_if_all_visible = true,
+          },
         },
         marks = {
-          Search = { color = "yellow" },
-          Misc = { color = "purple" }
+          Search = { highlight = { fg = "yellow" } },
+          Misc = { highlight = { fg = "purple" } },
         },
       })
-    end
+    end,
   },
   {
     "kevinhwang91/nvim-hlslens",
