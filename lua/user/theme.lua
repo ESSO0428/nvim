@@ -278,5 +278,5 @@ vim.cmd "hi DiffAddText gui=none guifg=none guibg=#2C6468"
 -- Stolen from Akinsho
 vim.api.nvim_create_autocmd("TextYankPost", {
   pattern = "*",
-  command = "silent! lua vim.highlight.on_yank{higroup='IncSearch', timeout=200}",
+  command = "silent! lua vim.hl.on_yank{higroup='IncSearch', timeout=200}",
 })
