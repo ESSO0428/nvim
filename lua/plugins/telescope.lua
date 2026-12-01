@@ -253,10 +253,6 @@ return {
     },
   },
   {
-    "LinArcX/telescope-command-palette.nvim",
-    event = "VeryLazy",
-  },
-  {
     "nvim-telescope/telescope-live-grep-args.nvim",
     event = "VeryLazy",
   },
