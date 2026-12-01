@@ -177,7 +177,7 @@ Nvim.keys.normal_mode["<a-1>"]           = "<cmd>BufferLineGoToBuffer 1<cr>"
 Nvim.keys.normal_mode["<a-2>"]           = "<cmd>BufferLineGoToBuffer 2<cr>"
 Nvim.keys.normal_mode["<a-3>"]           = "<cmd>BufferLineGoToBuffer 3<cr>"
 Nvim.keys.normal_mode["<a-4>"]           = "<cmd>BufferLineGoToBuffer 4<cr>"
-Nvim.keys.normal_mode["<a-5>"]           = "<cmd>BufferLineGoTOBuffer 5<cr>"
+Nvim.keys.normal_mode["<a-5>"]           = "<cmd>BufferLineGoToBuffer 5<cr>"
 Nvim.keys.normal_mode["<a-6>"]           = "<cmd>BufferLineGoToBuffer 6<cr>"
 Nvim.keys.normal_mode["<a-7>"]           = "<cmd>BufferLineGoToBuffer 7<cr>"
 Nvim.keys.normal_mode["<a-8>"]           = "<cmd>BufferLineGoToBuffer 8<cr>"
@@ -233,7 +233,7 @@ Nvim.keys.normal_mode["cp"] = { "<cmd>ConflictAllDiff<cr>", { desc = "Compare Co
 Nvim.keys.normal_mode["Z"] = { "<cmd>UndotreeToggle<cr>", { desc = "Toggle undo tree" } }
 
 -- fold
-Nvim.keys.normal_mode['<leader>o'] = { "za", desc = { "Folding Code (Toggle)" } }
+Nvim.keys.normal_mode['<leader>o'] = { "za", { desc = "Folding Code (Toggle)" } }
 Nvim.keys.visual_mode['<leader>o'] = "zA<ESC>"
 Nvim.keys.visual_mode['<leader>Oa'] = "zC"
 Nvim.keys.visual_mode['<leader>Od'] = "zO"

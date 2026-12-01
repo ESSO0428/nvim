@@ -74,7 +74,7 @@ Nvim.keys.normal_mode['gr']            = { "<cmd>Telescope lsp_references<cr>", 
 Nvim.keys.normal_mode['<leader>v']     = { "<cmd>Telescope lsp_document_symbols<cr>", { desc = "lsp_document_symbols" } }
 Nvim.keys.normal_mode['<leader>V']     = {
   "<cmd>Telescope lsp_dynamic_workspace_symbols<cr>",
-  desc = "lsp_dynamic_workspace_symbols"
+  { desc = "lsp_dynamic_workspace_symbols" },
 }
 
 Nvim.keys.normal_mode["<c-t>"]         = { "<cmd>Outline!<cr>", { desc = "LSP: Outline Toggle" } }
