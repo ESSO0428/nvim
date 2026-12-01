@@ -14,12 +14,13 @@ return {
     config = function()
       require("user.config.breadcrumbs").setup()
     end,
-    dependencies = { "neovim/nvim-lspconfig" },
+    -- NOTE: 不依賴 nvim-lspconfig：navic 以 lsp.auto_attach 在 LspAttach 時掛上；
+    -- 若依賴它，開檔（User FileOpened）就會提早載入 lspconfig，繞過 LspBootstrapReady。
   },
   {
     "SmiteshP/nvim-navbuddy",
     commit = "0db1d62",
-    deprecated = {
+    dependencies = {
       "neovim/nvim-lspconfig",
       "SmiteshP/nvim-navic",
       "MunifTanjim/nui.nvim"
