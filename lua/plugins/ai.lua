@@ -9,6 +9,22 @@ return {
         init = function()
           vim.g.copilot_nes_debounce = 150
         end,
+        config = function()
+          -- HACK: [261201] commit 1b6d827 的 hl_text_to_virt_lines 遇到巢狀 treesitter capture
+          -- （同起點、不同終點，例如 markdown 的 `- [ ] item`）會 assert "Unexpected start column"。
+          -- 上色失敗時改回傳無語法上色的純文字，upstream 修好後移除。
+          local util = require("copilot-lsp.util")
+          local orig = util.hl_text_to_virt_lines
+          util.hl_text_to_virt_lines = function(text, lang)
+            local ok, res = pcall(orig, text, lang)
+            if ok then
+              return res
+            end
+            return vim.tbl_map(function(line)
+              return { { line, { "Normal", "CopilotLspNesAdd" } } }
+            end, vim.split(text, "\n"))
+          end
+        end,
       },
     },
     config = function()
