@@ -2,7 +2,6 @@ local M = {}
 local has_devicons, devicons = pcall(require, 'nvim-web-devicons')
 vim.g.MarkdownNvim = 1
 vim.treesitter.language.register('markdown', 'copilot-chat')
-vim.treesitter.language.register('markdown', 'AvanteInput')
 
 Nvim.keys.normal_mode["sr"] = { "<cmd>RenderMarkdown preview<cr>", { desc = "Render Markdown preview" } }
 

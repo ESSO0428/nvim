@@ -16,7 +16,7 @@ vim.api.nvim_create_autocmd('FileType', {
 })
 
 vim.api.nvim_create_autocmd('FileType', {
-  pattern = { 'Avante*', 'copilot-chat' },
+  pattern = { 'copilot-chat' },
   group = vim.api.nvim_create_augroup('flow_mkdn_ai_chat_keymap', { clear = true }),
   callback = function()
     vim.keymap.set('n', '<a-o>', function()

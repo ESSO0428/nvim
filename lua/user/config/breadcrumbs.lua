@@ -8,8 +8,6 @@ M.breadcrumbs_config = {
     "quickfix",
     "dbui",
     "undotree",
-    "Avante",
-    "AvanteInput",
     "help",
     "startify",
     "dashboard",

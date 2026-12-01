@@ -29,7 +29,6 @@ function M.setup()
     'org',
     'markdown',
     'copilot-chat',
-    'Avante',
   }
   ---@param providers table|string List of providers to aggregate, e.g. {'indent', 'marker'}, or a string provider name
   local function aggregate_providers(providers)

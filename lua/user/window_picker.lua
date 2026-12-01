@@ -1,8 +1,6 @@
 local M = {}
 
-local avante_filtypes = { "Avante", "AvanteSelectedFiles", "AvanteInput", "AvantePromptInput" }
-local ignore_filetype = vim.list_extend({ "NvimTree", "neo-tree", "neo-tree-popup", "notify", "Outline", "edgy" },
-  avante_filtypes)
+local ignore_filetype = { "NvimTree", "neo-tree", "neo-tree-popup", "notify", "Outline", "edgy" }
 local ignore_buftype = { "terminal", "quickfix" }
 -- NOTE: Integrate with edgy
 for i_pos, layout_pos in ipairs({ "bottom", "left", "right" }) do

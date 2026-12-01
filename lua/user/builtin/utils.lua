@@ -1181,37 +1181,19 @@ function Nvim.MarkDownTool.open_link(mode)
   end
 
   local current_filetype = vim.bo.filetype or ""
-  local is_ai_chat_buffer = current_filetype == "copilot-chat" or current_filetype:match("^Avante") ~= nil
+  local is_ai_chat_buffer = current_filetype == "copilot-chat"
 
   --- Get Ai chat symbol and filename
   ---
-  --- Support Avante and CopilotChat
+  --- Support CopilotChat
   local function get_ai_chat_link(search_text)
     local filename
-    local curr_line = vim.api.nvim_win_get_cursor(0)[1]
 
-    if vim.bo.filetype == "copilot-chat" then
-      local ok, copilot = pcall(require, "CopilotChat")
-      if ok and type(copilot.get_source) == "function" then
-        local success, result = pcall(copilot.get_source)
-        if success and result and result.bufnr then
-          filename = vim.api.nvim_buf_get_name(result.bufnr)
-        end
-      end
-    else
-      for i = curr_line - 1, 0, -1 do
-        local line = vim.api.nvim_buf_get_lines(0, i, i + 1, false)[1]
-        if line:match("^Filepath:%s+") then
-          filename = line:match("^Filepath:%s+(.+)$")
-          break
-        end
-        if line == "- Selected files:" then
-          local next_line = vim.api.nvim_buf_get_lines(0, i + 1, i + 2, false)[1]
-          if next_line then
-            filename = next_line:match("^%s*%-%s+(.+)$")
-          end
-          break
-        end
+    local ok, copilot = pcall(require, "CopilotChat")
+    if ok and type(copilot.get_source) == "function" then
+      local success, result = pcall(copilot.get_source)
+      if success and result and result.bufnr then
+        filename = vim.api.nvim_buf_get_name(result.bufnr)
       end
     end
 
