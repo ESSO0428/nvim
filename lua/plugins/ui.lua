@@ -119,12 +119,30 @@ return {
         --
         -- 不要加入 BufEnter：
         -- active buffer 已包含在 cache key 中，切換時應查找另一份 cache。
+        --
+        -- buffer 事件只在 listed buffer 時清 cache：bufferline 只顯示 listed buffers。
+        -- nvim-scrollbar v2 每次切換 buffer 都會重建自己的 unlisted float buffer
+        -- （BufFilePost / BufWipeout / FileType=scrollbar），不過濾的話每次切換都會清空
+        -- cache，22 個 buffer 時每次切換約多花 40 ms 重新 render。
         vim.api.nvim_create_autocmd({
           "BufAdd",
           "BufDelete",
           "BufWipeout",
           "BufFilePost",
           "FileType",
+        }, {
+          group = cache_group,
+          callback = function(args)
+            local buf = args.buf
+            if buf and vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].buflisted then
+              return
+            end
+            invalidate_all(false)
+          end,
+        })
+
+        -- 全域事件：args.buf 只是當下的 buffer（可能剛好是 unlisted float），不能拿來過濾。
+        vim.api.nvim_create_autocmd({
           "ColorScheme",
           "TabNew",
           "TabClosed",
@@ -172,7 +190,22 @@ return {
           "WinResized",
         }, {
           group = cache_group,
-          callback = function()
+          callback = function(args)
+            -- 只有浮動視窗（fidget 進度、scrollbar 等）改變大小時不影響 tabline 寬度；
+            -- 不過濾的話，進入 buffer 時 LSP 進度通知就會清空 cache。
+            if args.event == "WinResized" then
+              local any_normal = false
+              for _, win in ipairs(vim.v.event.windows or {}) do
+                if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative == "" then
+                  any_normal = true
+                  break
+                end
+              end
+              if not any_normal then
+                return
+              end
+            end
+
             resizing = true
             resize_generation = resize_generation + 1
 
