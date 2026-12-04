@@ -111,6 +111,12 @@ If you use a much older Neovim version, some features may not work correctly.
    - `debugpy`
    - `bat`
    - `exa`
+   - `visidata` (the large-file viewer, `sR`). Install it with the packages its loaders need
+     (npz/npy, xlsx/xls, parquet); add `--reinstall` if it is already installed:
+
+     ```bash
+     uv tool install visidata --python 3.12 --with numpy --with openpyxl --with xlrd --with pyarrow
+     ```
 
 > [!IMPORTANT]
 >

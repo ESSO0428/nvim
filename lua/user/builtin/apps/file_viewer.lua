@@ -37,6 +37,9 @@ local function build_bigfile_viewers(fileName)
     return false
   end
 
+  -- NOTE: VisiData 開 npz/npy、xlsx/xls、parquet 需要額外套件（VisiData 的環境裡要有）。
+  -- 建議用 uv tool 安裝功能全開的環境（已安裝過就在最後加上 --reinstall）：
+  --   uv tool install visidata --python 3.12 --with numpy --with openpyxl --with xlrd --with pyarrow
   local function add_visidata()
     if cmd_exists("vd") then
       table.insert(viewers, {

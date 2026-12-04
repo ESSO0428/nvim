@@ -111,6 +111,12 @@ NVIM v0.12.3
    - `debugpy`
    - `bat`
    - `exa`
+   - `visidata`（大檔案外部檢視器，`sR`）。請連同各格式 loader 需要的套件一起安裝
+     （npz/npy、xlsx/xls、parquet）；已安裝過就在最後加上 `--reinstall`：
+
+     ```bash
+     uv tool install visidata --python 3.12 --with numpy --with openpyxl --with xlrd --with pyarrow
+     ```
 
 > [!IMPORTANT]
 >
