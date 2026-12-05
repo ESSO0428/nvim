@@ -270,7 +270,12 @@ local plugins = {
       { "<leader>sy", "<cmd>Telescope neoclip theme=get_ivy<cr>", desc = "Telescope neoclip" },
     },
   },
-  { "LunarVim/bigfile.nvim" },
+  {
+    "LunarVim/bigfile.nvim",
+    config = function()
+      require("user.bigfile").setup()
+    end,
+  },
   -- Here is a more advanced example where we pass configuration
   -- options to `gitsigns.nvim`. This is equivalent to the following Lua:
   --    require('gitsigns').setup({ ... })
