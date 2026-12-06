@@ -463,6 +463,7 @@ vim.api.nvim_create_autocmd("User", {
 
 -- relationship with gx
 -- 網址且 reverse ssh tunnel 可用時，透過 tunnel 讓本機（Windows）開瀏覽器；
+-- 在 WSL 裡的網址直接交給 Windows（rundll32）；
 -- 其他情況（檔案路徑、沒有 tunnel）交給內建 vim.ui.open（xdg-open / wslview / explorer.exe）。
 -- 全程用參數陣列執行，不經過本機 shell；送到 tunnel 另一端的指令會被 shell 執行，
 -- 所以網址中會被 shell 解讀的字元先轉成 URL 編碼（網址仍然有效）。
@@ -484,12 +485,19 @@ end
 
 ---@diagnostic disable-next-line: duplicate-set-field
 vim.ui.open = function(path, opt)
-  if type(path) == "string" and path:match("^https?://.+") and vim.fn.executable("nc") == 1 then
+  local is_url = type(path) == "string" and path:match("^https?://.+") ~= nil
+  if is_url and vim.fn.executable("nc") == 1 then
     local port = Nvim.vscode_remote.tunnel_port()
     if port and tunnel_listening(port) then
       local payload = ('cmd.exe /C start "%s" > /dev/null 2>&1\n'):format(url_safe_for_remote_shell(path))
       return vim.system({ "nc", "-w", "1", "127.0.0.1", port }, { stdin = payload, text = true }), nil
     end
+  end
+  -- WSL：內建 vim.ui.open 會先用 xdg-open，但 WSL 的 xdg-open 常常沒有設定瀏覽器（exit 4）。
+  -- 網址直接交給 Windows：rundll32 url.dll 以單一參數接收網址，不經過 cmd.exe 解析
+  -- （cmd.exe 會把網址裡的 & 當成指令分隔），成功時 exit 0（explorer.exe 開成功也回 1）。
+  if is_url and vim.fn.has("wsl") == 1 and vim.fn.executable("rundll32.exe") == 1 then
+    return vim.system({ "rundll32.exe", "url.dll,FileProtocolHandler", path }, { text = true }), nil
   end
   return builtin_ui_open(path, opt)
 end
