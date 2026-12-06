@@ -26,10 +26,13 @@ function M.setup()
     },
     nes = {
       enabled = true,
+      -- NOTE: 不讓 copilot.lua 註冊 NES 的 <Tab> / <S-Tab>：它會在每個 buffer 用 expr 映射包住原本的
+      -- buffer-local 映射，沒有建議時在 expr 裡呼叫原映射。diffview 的 <Tab>（下一個檔案）要切換視窗，
+      -- 在 expr 的 textlock 中會報 E565。改為在 plugins/ai.lua 的 copilot-lsp init 設定全域、非 expr 映射。
       keymap = {
-        accept_and_goto = "<Tab>",
+        accept_and_goto = false,
         accept = false,
-        dismiss = "<S-Tab>",
+        dismiss = false,
       },
     },
     filetypes = {
