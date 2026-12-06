@@ -461,6 +461,39 @@ vim.api.nvim_create_autocmd("User", {
   end,
 })
 
+-- relationship with gx
+-- 網址且 reverse ssh tunnel 可用時，透過 tunnel 讓本機（Windows）開瀏覽器；
+-- 其他情況（檔案路徑、沒有 tunnel）交給內建 vim.ui.open（xdg-open / wslview / explorer.exe）。
+-- 全程用參數陣列執行，不經過本機 shell；送到 tunnel 另一端的指令會被 shell 執行，
+-- 所以網址中會被 shell 解讀的字元先轉成 URL 編碼（網址仍然有效）。
+local builtin_ui_open = vim.ui.open
+
+local function url_safe_for_remote_shell(url)
+  return (url:gsub("[\"'`$\\%c]", function(c)
+    return ("%%%02X"):format(c:byte())
+  end))
+end
+
+local function tunnel_listening(port)
+  local cmd = vim.fn.executable("ss") == 1 and { "ss", "-ltn" } or { "netstat", "-tuln" }
+  local ok, result = pcall(function()
+    return vim.system(cmd, { text = true }):wait(1000)
+  end)
+  return ok and result.code == 0 and (result.stdout or ""):find("127%.0%.0%.1:" .. port .. "%s") ~= nil
+end
+
+---@diagnostic disable-next-line: duplicate-set-field
+vim.ui.open = function(path, opt)
+  if type(path) == "string" and path:match("^https?://.+") and vim.fn.executable("nc") == 1 then
+    local port = Nvim.vscode_remote.tunnel_port()
+    if port and tunnel_listening(port) then
+      local payload = ('cmd.exe /C start "%s" > /dev/null 2>&1\n'):format(url_safe_for_remote_shell(path))
+      return vim.system({ "nc", "-w", "1", "127.0.0.1", port }, { stdin = payload, text = true }), nil
+    end
+  end
+  return builtin_ui_open(path, opt)
+end
+
 -- DownloadToLocal / UpdateRegisterHostHameFromLocal (vscode remote ssh helpers)
 vim.schedule(function()
   local file = vim.fs.joinpath(vim.fn.stdpath("config"), "vim/ssh_command.vim")
