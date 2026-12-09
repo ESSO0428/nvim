@@ -528,3 +528,4 @@ endfunction
 
 autocmd InsertEnter * call SendInputMethodCommandToLocal("insert")
 autocmd InsertLeave * call SendInputMethodCommandToLocal("normal")
+autocmd FocusGained * call SendInputMethodCommandToLocal("normal")

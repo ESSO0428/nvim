@@ -68,7 +68,7 @@ local plugins = {
           default_command = 'im-select.exe',
 
           -- Restore the default input method state when the following events are triggered
-          set_default_events = { "VimEnter", "InsertLeave" },
+          set_default_events = { "VimEnter", "InsertLeave", "FocusGained" },
 
           -- Restore the default input method state (exclude filetype)
           set_default_events_exclude_filetype = { 'TelescopePrompt' },
