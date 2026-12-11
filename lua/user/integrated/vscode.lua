@@ -150,15 +150,27 @@ function M.can_run_code_locally()
 end
 
 -- :Code 自動判斷：能在本機直接跑 code 就跑，否則走 :Rcode（遠端 server → Windows VS Code Remote-SSH）
-function _G.code(file)
+-- files_only（:Code! / :Rcode!）：不帶資料夾，只開檔案，用 -r 開在最近使用的 VS Code 視窗
+-- （通常拿來在沒有工作區的閱讀用視窗看幾個 .md；不會改動目標視窗的工作區）
+---@param file string|nil
+---@param files_only boolean|nil
+function _G.code(file, files_only)
   if M.can_run_code_locally() then
-    return M.code_local(file)
+    return M.code_local(file, files_only)
   end
-  return _G.rcode(file)
+  return _G.rcode(file, files_only)
 end
 
-function M.code_local(file)
+local function no_files(title)
+  vim.notify(title .. ": 沒有可開啟的檔案", vim.log.levels.WARN)
+end
+
+function M.code_local(file, files_only)
+  local title = files_only and "Code!" or "Code"
   local targets = collect_targets(file)
+  if files_only and #targets == 0 then
+    return no_files(title)
+  end
 
   local cwd = vim.fn.getcwd()
   if not cwd:find("/$") and not cwd:find("\\$") then
@@ -173,7 +185,7 @@ function M.code_local(file)
     -- CreateProcess 的 32767 字元上限）。
     local pwsh = vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
     local quoted = vim.tbl_map(ps_quote, targets)
-    local prefix = "code -g " .. ps_quote(cwd)
+    local prefix = files_only and "code -r -g" or ("code -g " .. ps_quote(cwd))
     for _, batch in ipairs(#quoted > 0 and split_batches(#prefix, quoted) or { {} }) do
       local stmt = prefix .. (#batch > 0 and (" " .. table.concat(batch, " ")) or "")
       table.insert(cmds, { pwsh, "-NoProfile", "-NonInteractive", "-Command", stmt })
@@ -181,32 +193,33 @@ function M.code_local(file)
     end
   else
     -- 參數陣列直接執行，不經過 shell
-    for _, batch in ipairs(#targets > 0 and split_batches(#("code -g " .. cwd), targets) or { {} }) do
-      local argv = vim.list_extend({ "code", "-g", cwd }, batch)
+    local base = files_only and { "code", "-r", "-g" } or { "code", "-g", cwd }
+    for _, batch in ipairs(#targets > 0 and split_batches(#table.concat(base, " "), targets) or { {} }) do
+      local argv = vim.list_extend(vim.deepcopy(base), batch)
       table.insert(cmds, argv)
       table.insert(shown, table.concat(vim.tbl_map(function(a) return vim.fn.shellescape(a) end, argv), " "))
     end
   end
 
-  write_log("Code", table.concat(shown, "\n"))
+  write_log(title, table.concat(shown, "\n"))
 
   -- 依序執行，任何一批失敗就停止
   local function run(i)
     if i > #cmds then
       append_log(("結果: 成功（%d 次呼叫）"):format(#cmds))
-      return notify(("Code: 已開啟 VS Code（%d 個檔案）"):format(#targets))
+      return notify(("%s: 已開啟 VS Code（%d 個檔案%s）"):format(title, #targets, files_only and "，不開工作區" or ""))
     end
     local ok, err = pcall(vim.system, cmds[i], { text = true }, vim.schedule_wrap(function(res)
       if res.code ~= 0 then
         append_log(("結果: 第 %d/%d 次呼叫失敗（exit %d）\n%s\n%s"):format(
           i, #cmds, res.code, res.stdout or "", res.stderr or ""))
-        return notify("Code: 執行失敗（exit " .. res.code .. "）", vim.log.levels.ERROR)
+        return notify(title .. ": 執行失敗（exit " .. res.code .. "）", vim.log.levels.ERROR)
       end
       run(i + 1)
     end))
     if not ok then
       append_log("結果: 無法執行\n" .. tostring(err))
-      notify("Code: 無法執行 code", vim.log.levels.ERROR)
+      notify(title .. ": 無法執行 code", vim.log.levels.ERROR)
     end
   end
   run(1)
@@ -255,6 +268,27 @@ function M.tunnel_exec(remote_cmd, cb)
   return true
 end
 
+--- :Rcode! 的指令：不開遠端資料夾，用 --file-uri 指定遠端檔案，-r 開在最近使用的視窗
+---@param hexHost string
+---@param targets string[] `path:line:col`
+---@param cont string 參數之間的分隔（" " 或 PowerShell 的 " `\n"）
+---@return string[]
+function M.rcode_files_only_stmts(hexHost, targets, cont)
+  local items = {}
+  for _, target in ipairs(targets) do
+    local path = target:gsub("[^%w%-%._~/:]", function(c)
+      return ("%%%02X"):format(c:byte())
+    end)
+    table.insert(items, "--file-uri " .. ps_quote("vscode-remote://ssh-remote+" .. hexHost .. path))
+  end
+  local prefix = "code -r -g"
+  local stmts = {}
+  for _, batch in ipairs(split_batches(#prefix, items)) do
+    table.insert(stmts, prefix .. cont .. table.concat(batch, cont))
+  end
+  return stmts
+end
+
 -- 與 `vscode remote ssh` 集成
 -- 取得如範例的指令: `code --remote ssh-remote+LabServerDP`
 -- hostname 由 GetServerHostName() 查 ~/.ssh/host_names.d/<本機 IP>（或舊的 ~/.ssh/host_names）
@@ -266,7 +300,9 @@ end
 -- 特別注意 `vim.g.host` 若使用範例的 `YourVscodeReomoteServerName` 會被視為排除對象
 -- 找不到 `hostname` 或是 `hostname` 為排除對象，則會報錯提醒如何更新 `hostname`
 ---@param file string | nil
-function _G.rcode(file)
+---@param files_only boolean|nil 見 _G.code
+function _G.rcode(file, files_only)
+  local title = files_only and "Rcode!" or "Rcode"
   if is_windows() then
     vim.notify("Rcode 用在遠端 server（透過 tunnel 開 Windows 的 VS Code Remote-SSH）；Windows 本機請用 :Code",
       vim.log.levels.WARN)
@@ -277,6 +313,9 @@ function _G.rcode(file)
   M.host = host
 
   local targets = collect_targets(file)
+  if files_only and #targets == 0 then
+    return no_files(title)
+  end
   -- 結尾一定要有 `/`：VS Code 依副檔名猜測檔案或資料夾（官方文件），
   -- 沒有 `/` 時像 project.v2 這種資料夾會被當成檔案
   local cwd = vim.fn.getcwd()
@@ -285,12 +324,12 @@ function _G.rcode(file)
   end
 
   if M.is_match_exclude_hostname(M.host) == 1 then
-    write_log("Rcode", "")
+    write_log(title, "")
     append_log("Failed : Not found usefull hostname\n" ..
       "Use left command to Update hostname from Windows PC sshconfig to current Server :UpdateRegisterHostHameFromLocal\n"
       ..
       "P.S. : Check local open reverse ssh port to current remote server")
-    return notify("Rcode: 找不到這台 server 的 hostname，請執行 :UpdateRegisterHostHameFromLocal",
+    return notify(title .. ": 找不到這台 server 的 hostname，請執行 :UpdateRegisterHostHameFromLocal",
       vim.log.levels.ERROR)
   end
 
@@ -309,6 +348,9 @@ function _G.rcode(file)
   -- 檔案多時分批：每批一次 code 呼叫（同一個資料夾，沿用同一個視窗），避免超過 cmd.exe 上限
   local batches = split_batches(#(remote .. " " .. ps_quote(cwd) .. " -g"), quoted)
   local function build(cont)
+    if files_only then
+      return M.rcode_files_only_stmts(hexHost, targets, cont)
+    end
     local open_dir = remote .. cont .. ps_quote(cwd)
     if #quoted == 0 then
       return { open_dir }
@@ -321,10 +363,10 @@ function _G.rcode(file)
   end
 
   -- copy/paste form (multi-line with PowerShell backtick continuation)
-  write_log("Rcode", table.concat(build(" `\n"), "; `\n"))
+  write_log(title, table.concat(build(" `\n"), "; `\n"))
   local function manual(reason)
     append_log("結果: " .. reason .. "，請把上面的指令貼到 PowerShell")
-    notify("Rcode: " .. reason .. "，請從 log 複製指令貼到 PowerShell", vim.log.levels.WARN)
+    notify(title .. ": " .. reason .. "，請從 log 複製指令貼到 PowerShell", vim.log.levels.WARN)
   end
 
   if vim.g.rcode_via_tunnel == false then
@@ -343,14 +385,14 @@ function _G.rcode(file)
     local exit_code = out:match("RCODE_EXIT=(%d+)")
     if exit_code == "0" then
       append_log(("結果: 成功（%s，%d 次呼叫）"):format(M.host, #runs))
-      notify("Rcode: 已在 Windows 開啟 VS Code（" .. M.host .. "）")
+      notify(title .. ": 已在 Windows 開啟 VS Code（" .. M.host .. "）")
     else
       manual("無法透過 tunnel 執行 PowerShell（"
         .. (exit_code and ("exit " .. exit_code) or "tunnel 沒有回應") .. "）")
     end
   end)
   if started then
-    vim.notify("Rcode: 透過 tunnel 在 Windows 開啟 VS Code 中…")
+    vim.notify(title .. ": 透過 tunnel 在 Windows 開啟 VS Code 中…")
   else
     manual(err or "無法使用 tunnel")
   end
