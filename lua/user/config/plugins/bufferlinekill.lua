@@ -128,10 +128,15 @@ function M.setup()
       if #buffers == 1 or other_buffer then
         require("user.core.bufferline").buf_kill("bd", bufnr, true)
       else
-        require("close_buffers").delete({
+        -- close-buffers 會先把視窗切到相鄰 buffer 再 bdelete!；bufhidden=wipe / delete 的 buffer
+        -- 在切走時已被 Neovim 自動刪掉，bdelete! 會報 E516。buffer 已經不在就視為成功。
+        local ok, err = pcall(require("close_buffers").delete, {
           type = "this",
           force = true,
         })
+        if not ok and api.nvim_buf_is_valid(bufnr) and bo[bufnr].buflisted then
+          error(err, 0)
+        end
       end
     end
   end
