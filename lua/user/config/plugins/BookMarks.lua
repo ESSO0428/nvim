@@ -1,5 +1,4 @@
 local M = {}
-vim.cmd "au ColorScheme * hi link BookMarksAdd Normal"
 
 function M.setup()
   local function get_path_sep()
@@ -52,8 +51,8 @@ function M.setup()
       local bm_actions = require "bookmarks.actions"
       local map = vim.keymap.set
       map("n", "mm", bm.bookmark_toggle) -- add or remove bookmark at current line
-      map("n", "ma", bm.bookmark_ann) -- add or edit mark annotation at current line
-      map("n", "mc", bm.bookmark_clean) -- clean all marks in local buffer
+      map("n", "ma", bm.bookmark_ann)    -- add or edit mark annotation at current line
+      map("n", "mc", bm.bookmark_clean)  -- clean all marks in local buffer
 
       -- Save all bookmarks to the bookmarks file.
       -- This prevents data loss in case of an unexpected Neovim closure.

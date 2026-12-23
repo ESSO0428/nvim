@@ -27,6 +27,7 @@ end
 
 -- transparent window
 vim.cmd "hi Normal ctermbg=none guibg=none"
+vim.cmd "hi link BookMarksAdd Normal"
 vim.cmd "hi SignColumn ctermbg=none guibg=none"
 vim.cmd "hi WinBarNC cterm=bold guifg=NvimLightGrey4 guibg=none"
 vim.cmd "exec 'hi FoldColumn guibg=none guifg=' . synIDattr(synIDtrans(hlID('Folded')), 'fg', 'gui')"
