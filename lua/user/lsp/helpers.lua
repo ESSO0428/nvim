@@ -118,87 +118,48 @@ M.utils_exclude = {
   ".cache",
 }
 
--- cache，只計算一次
-local lsp_exclude_cache = {}
+-- git 認定要忽略的目錄（相對於 root，不含結尾的 /）；root 不在 git repo 裡時回傳 nil。
+-- 直接問 git，不自己解析 .gitignore：子目錄的 .gitignore、全域 core.excludesFile、
+-- .git/info/exclude、`!` 例外都由 git 處理。--directory 讓整個被忽略的目錄只列一次、不展開。
+-- 每個 root 只算一次（之後新增的被忽略目錄要重啟 Neovim / LSP 才會反映）。
+-- LSP（after/lsp/basedpyright.lua）與 neotest（plugins/testing.lua）共用。
+local git_ignored_cache = {}
 
-local function gitignore_to_lsp_pattern(line)
-  line = vim.trim(line)
-
-  if line == "" or line:match("^#") or line:match("^!") then
-    return nil
+---@param root string
+---@return string[]|nil
+function M.git_ignored_dirs(root)
+  root = vim.fs.normalize(root)
+  if git_ignored_cache[root] == nil then
+    local ok, res = pcall(function()
+      return vim.system({
+        "git", "-C", root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
+      }, { text = true }):wait(10000)
+    end)
+    local dirs = false
+    if ok and res.code == 0 then
+      dirs = {}
+      for _, path in ipairs(vim.split(res.stdout or "", "\0", { plain = true, trimempty = true })) do
+        if path:sub(-1) == "/" then
+          table.insert(dirs, path:sub(1, -2))
+        end
+      end
+    end
+    git_ignored_cache[root] = dirs
   end
-
-  line = line:gsub("/$", "")
-
-  -- 已經明確指定 recursive glob
-  -- **/outputs/ -> **/outputs
-  if line:match("^%*%*/") then
-    return line
-  end
-
-  -- root-relative
-  -- /outputs/   -> outputs
-  -- /*outputs/  -> *outputs
-  if line:sub(1, 1) == "/" then
-    return line:sub(2)
-  end
-
-  -- pattern 本身已有路徑
-  -- foo/bar/ -> foo/bar
-  if line:find("/", 1, true) then
-    return line
-  end
-
-  -- 沒有 slash 才代表任意深度
-  -- outputs/ -> **/outputs
-  -- *.pth    -> **/*.pth
-  return "**/" .. line
+  return git_ignored_cache[root] or nil
 end
 
-local function get_git_root()
-  local result = vim.system({
-    "git",
-    "-C",
-    vim.fn.getcwd(),
-    "rev-parse",
-    "--show-toplevel",
-  }, { text = true }):wait()
-
-  if result.code ~= 0 then
-    return nil
-  end
-
-  return vim.trim(result.stdout)
-end
-
-function M.get_lsp_exclude()
-  local root = get_git_root()
-  local cache_key = root or "__global__"
-
-  if lsp_exclude_cache[cache_key] then
-    return lsp_exclude_cache[cache_key]
-  end
-
+-- LSP 的 exclude（glob）：utils_exclude（任意深度）+ git 認定要忽略的目錄（相對於 root）
+-- pyright 一旦設定 exclude 就不會套用自己的預設排除，所以 utils_exclude 一定要保留
+---@param root string|nil LSP 的 root_dir；nil 時用 cwd
+function M.get_lsp_exclude(root)
   local excludes = vim.tbl_map(function(path)
     return "**/" .. path
   end, M.utils_exclude)
 
-  if root then
-    local gitignore = root .. "/.gitignore"
+  vim.list_extend(excludes, M.git_ignored_dirs(root or vim.fn.getcwd()) or {})
 
-    if vim.fn.filereadable(gitignore) == 1 then
-      for _, line in ipairs(vim.fn.readfile(gitignore)) do
-        local pattern = gitignore_to_lsp_pattern(line)
-
-        if pattern then
-          table.insert(excludes, pattern)
-        end
-      end
-    end
-  end
-
-  lsp_exclude_cache[cache_key] = vim.fn.uniq(vim.fn.sort(excludes))
-  return lsp_exclude_cache[cache_key]
+  return vim.fn.uniq(vim.fn.sort(excludes))
 end
 
 -- 哪些 LSP / language species 使用 glob-style exclude
@@ -206,9 +167,11 @@ local lsp_species_exclude = {
   python = true,
 }
 
-function M.lsp_register_species_exclude(species)
+---@param species string
+---@param root string|nil
+function M.lsp_register_species_exclude(species, root)
   return lsp_species_exclude[species]
-      and M.get_lsp_exclude()
+      and M.get_lsp_exclude(root)
       or M.utils_exclude
 end
 
