@@ -1100,6 +1100,8 @@ local plugins = {
           },
         },
       }
+
+      require("user.config.plugins.blink_menu_cursor").apply()
     end,
   },
   {
