@@ -2,16 +2,34 @@ Nvim.builtin = Nvim.builtin or {}
 Nvim.builtin.bufferline = Nvim.builtin.bufferline or {}
 Nvim.builtin.bufferline.options = Nvim.builtin.bufferline.options or {}
 
-local function custom_filter(buf, buf_nums)
-  local function is_ft(b, ft)
-    return vim.bo[b].filetype == ft
+-- bufferline 每次 render 對每個 buffer 呼叫一次 custom_filter，且每次傳入同一個 buf_nums table。
+-- 「有沒有 log buffer」以 buf_nums 為 key 快取（weak key，render 結束後自動回收），
+-- 避免每個 buffer 都掃一遍全部 buffer（O(n²)）。
+-- 讀其他 buffer 的 filetype 用 getbufvar：vim.bo[b] / nvim_get_option_value 會切換 buffer context，
+-- 約慢 100 倍（138 個 buffer 時整個 tabline 重算要 2 秒，buffer 進入 / 離開 modified 狀態時就會卡住）。
+local function is_ft(b, ft)
+  return vim.fn.getbufvar(b, "&filetype") == ft
+end
+
+local has_log_cache = setmetatable({}, { __mode = "k" })
+
+local function has_log_buffer(buf_nums)
+  local cached = has_log_cache[buf_nums]
+  if cached == nil then
+    cached = false
+    for _, b in ipairs(buf_nums) do
+      if is_ft(b, "log") then
+        cached = true
+        break
+      end
+    end
+    has_log_cache[buf_nums] = cached
   end
+  return cached
+end
 
-  local logs = vim.tbl_filter(function(b)
-    return is_ft(b, "log")
-  end, buf_nums or {})
-
-  if vim.tbl_isempty(logs) then
+local function custom_filter(buf, buf_nums)
+  if not buf_nums or not has_log_buffer(buf_nums) then
     return true
   end
 

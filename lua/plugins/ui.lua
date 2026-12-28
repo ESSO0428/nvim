@@ -154,9 +154,13 @@ return {
         })
 
         -- modified 狀態 false/true 切換時立即更新。
+        -- unlisted buffer（scratch、浮動視窗等）不顯示在 bufferline，它的 modified 變化不必重算。
         vim.api.nvim_create_autocmd("BufModifiedSet", {
           group = cache_group,
-          callback = function()
+          callback = function(args)
+            if args.buf and vim.fn.getbufvar(args.buf, "&buflisted") == 0 then
+              return
+            end
             invalidate_all(true)
           end,
         })
