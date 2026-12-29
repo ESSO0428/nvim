@@ -131,7 +131,6 @@ local special_items = {
   },
   {
     name = "Tests",
-    priority = 2,
     icon = "",
     matcher = make_group_matcher("Tests"),
   },
@@ -177,9 +176,15 @@ local group_items = {}
 vim.list_extend(group_items, special_items)
 vim.list_extend(group_items, auto_ft_items)
 
+-- 分組開關：false 時不分組（釘選仍排在最前面）。新舊 tabline 都看這個值；
+-- lualine 版 tabline 另外可用 :BufferLineGroupsToggle 在執行中切換。
+Nvim.builtin.bufferline.groups_enabled = true
+
 Nvim.builtin.bufferline.options.groups = {
   options = {
-    toggle_hidden_on_enter = true,
+    -- 用 :b、Telescope 等方式開啟收合組裡的 buffer 時，是否自動展開那一組
+    -- （lualine 版 tabline 未設定時預設 true；bufferline.nvim 未設定時預設 false）
+    toggle_hidden_on_enter = false,
   },
   items = group_items,
 }
