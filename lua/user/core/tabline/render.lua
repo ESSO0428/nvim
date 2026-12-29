@@ -621,6 +621,9 @@ function M.buffers(available, extras)
       .. trunc_marker(M.options.right_trunc_marker, count_bufs(to + 1, n), 1)
   end
 
+  -- 中央區塊是否對齊畫面中心（空間不夠時改成緊接在 buffer 前面，不補空白）
+  local anchored = true
+
   -- buffer 片段依序排入；有正中央區塊時，跨不過它的 buffer 移到右半邊，左半邊補空白
   local function build(from, to)
     local pieces = {}
@@ -642,7 +645,9 @@ function M.buffers(available, extras)
       end
       return out, x
     end
-    local gap_at = math.min(math.max(center.col - content_start, 0), math.max(content_room - center.width, 0))
+    local gap_at = anchored
+        and math.min(math.max(center.col - content_start, 0), math.max(content_room - center.width, 0))
+      or 0
     local placed = false
     local function place()
       -- 中央區塊前後不放分隔線
@@ -680,6 +685,23 @@ function M.buffers(available, extras)
     else
       break
     end
+    content, content_width = build(first, last)
+  end
+  -- 只剩一個項目還是放不下（分頁、側欄佔掉大部分寬度時）：先取消中央區塊的置中留白，再拿掉固定標籤。
+  -- 不處理的話整行超出畫面，Vim 會從最左邊截斷，連側欄的 offset 標題一起截掉
+  if content_width > content_room and center then
+    anchored = false
+    content, content_width = build(first, last)
+  end
+  if content_width > content_room and sticky then
+    content_room = content_room + sticky_w
+    content_start = content_start - sticky_w
+    sticky, sticky_w = nil, 0
+    content, content_width = build(first, last)
+  end
+  -- 還是放不下：拿掉中央區塊（jumplist 按鈕與放在中央的截斷標記），只留目前 buffer
+  if content_width > content_room and center then
+    center = nil
     content, content_width = build(first, last)
   end
 
