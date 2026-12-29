@@ -79,8 +79,12 @@ local function classify_buffer(buf)
     group = "README"
   elseif lower_filename:match("%.md$") or lower_filename:match("%.txt$") then
     group = "Docs"
-  elseif lower_basename:find("_test", 1, true)
-      or lower_basename:find("_spec", 1, true) then
+  -- 測試檔：pytest 的 test_*.py、Go/Python 的 *_test.*、Ruby 的 *_spec.*、JS/TS 的 *.test.* / *.spec.*
+  elseif lower_basename:find("^test_")
+      or lower_basename:find("_test", 1, true)
+      or lower_basename:find("_spec", 1, true)
+      or lower_basename:find("%.test%.")
+      or lower_basename:find("%.spec%.") then
     group = "Tests"
   elseif lower_filename:match("%.csv$") or lower_filename:match("%.tsv$") then
     group = "Table"
