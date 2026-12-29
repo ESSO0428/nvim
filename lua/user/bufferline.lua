@@ -193,6 +193,9 @@ Nvim.builtin.bufferline.options.groups = {
     collapse_per_tab = true,
     -- 收合狀態存進 session（只有 lualine 版 tabline 支援，未設定時關閉）
     persist_collapsed = true,
+    -- 每個分頁各自記錄釘選的 buffer（存在 t:tabline_data.pinned，跟著 session 保存；新分頁沒有釘選）
+    -- （只有 lualine 版 tabline 支援，未設定時關閉：所有分頁共用 vim.g.BufferlinePinnedBuffers）
+    pin_per_tab = true,
   },
   items = group_items,
 }

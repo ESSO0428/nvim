@@ -32,8 +32,11 @@ local groups = {}
 local by_id = {}
 ---@type table<integer, string> buffer -> group id 快取
 local group_of_cache = {}
----@type table<integer, boolean> 釘選的 buffer
-local pinned = {}
+---@type table<integer, boolean> 全部分頁共用的釘選（pin_per_tab 關閉時）
+local shared_pinned = {}
+---@type table<integer, table<integer, boolean>> 每個分頁的釘選快取（tabpage handle -> buffer set）
+local tab_pinned_cache = {}
+local pinned_set -- 定義在下方「釘選」一節
 
 local COLLAPSED_KEY = "BufferlineCollapsedGroups"
 ---@type table<string, boolean>? 全部分頁共用的收合狀態（group id -> 是否收合）
@@ -57,6 +60,7 @@ function M.load()
 
   groups, by_id, group_of_cache = {}, {}, {}
   shared_collapsed, tab_collapsed_cache = nil, {}
+  tab_pinned_cache = {}
   require("user.core.tabline.tabs").persist_collapsed = M.options.persist_collapsed == true
 
   local has_pinned = vim.iter(items):any(function(item)
@@ -116,7 +120,7 @@ end
 ---@param buf integer
 ---@return string group id
 function M.group_of(buf)
-  if pinned[buf] then
+  if M.is_pinned(buf) then
     return PINNED_ID
   end
   if not M.enabled then
@@ -308,14 +312,22 @@ function M.restore_collapsed()
   end
 end
 
---- 分頁關閉後清掉它的快取
+--- 分頁關閉後清掉它的快取（收合與釘選）
 function M.forget_tab(tab)
   tab_collapsed_cache[tab] = nil
+  tab_pinned_cache[tab] = nil
 end
 
 ---@return integer[] 有快取的 tabpage handle
 function M.cached_tabs()
-  return vim.tbl_keys(tab_collapsed_cache)
+  local tabs = {}
+  for tab in pairs(tab_collapsed_cache) do
+    tabs[tab] = true
+  end
+  for tab in pairs(tab_pinned_cache) do
+    tabs[tab] = true
+  end
+  return vim.tbl_keys(tabs)
 end
 
 ---------------------------------------------------------------------------
@@ -388,7 +400,10 @@ function M.close(name, order)
     end
   end
   if g.id == PINNED_ID then
-    pinned = {}
+    local set = pinned_set()
+    for buf in pairs(set) do
+      set[buf] = nil
+    end
     M.persist_pinned()
   end
 end
@@ -408,47 +423,122 @@ function M.names(order)
 end
 
 ---------------------------------------------------------------------------
--- 釘選（vim.g.BufferlinePinnedBuffers：以 , 連接的完整路徑，與 bufferline 相同）
+-- 釘選
+--   pin_per_tab = false：全部分頁共用，存在 vim.g.BufferlinePinnedBuffers（以 , 連接的完整路徑，與 bufferline 相同）
+--   pin_per_tab = true：每個分頁各自一份，存在 t:tabline_data.pinned（完整路徑清單，跟著
+--     Tabline_session_data 存進 session）；新分頁沒有釘選
 ---------------------------------------------------------------------------
 
-function M.persist_pinned()
+local function pin_per_tab()
+  return M.options.pin_per_tab == true
+end
+
+local function paths_to_set(paths)
+  local set = {}
+  for _, path in ipairs(paths) do
+    local buf = fn.bufnr(path)
+    if buf ~= -1 then
+      set[buf] = true
+    end
+  end
+  return set
+end
+
+local function set_to_paths(set)
   local paths = {}
-  for buf in pairs(pinned) do
+  for buf in pairs(set) do
     if api.nvim_buf_is_valid(buf) then
       paths[#paths + 1] = api.nvim_buf_get_name(buf)
     end
   end
-  vim.g[PINNED_KEY] = #paths == 0 and "" or table.concat(paths, ",")
+  table.sort(paths)
+  return paths
 end
 
+---@return table<integer, boolean>
+pinned_set = function()
+  if not pin_per_tab() then
+    return shared_pinned
+  end
+  local tab = api.nvim_get_current_tabpage()
+  local set = tab_pinned_cache[tab]
+  if not set then
+    local data = require("user.core.tabline.tabs").data(fn.tabpagenr())
+    set = paths_to_set(type(data.pinned) == "table" and data.pinned or {})
+    tab_pinned_cache[tab] = set
+  end
+  return set
+end
+
+---@param buf integer
+---@return boolean
+function M.is_pinned(buf)
+  return pinned_set()[buf] == true
+end
+
+--- 把目前的釘選寫回存放處（共用：vim.g；每個分頁一份：目前分頁的 t:tabline_data 與 session 資料）
+function M.persist_pinned()
+  if not pin_per_tab() then
+    local paths = set_to_paths(shared_pinned)
+    vim.g[PINNED_KEY] = #paths == 0 and "" or table.concat(paths, ",")
+    return
+  end
+  local tabs = require("user.core.tabline.tabs")
+  local tabnr = fn.tabpagenr()
+  local data = tabs.data(tabnr)
+  data.pinned = set_to_paths(pinned_set())
+  fn.settabvar(tabnr, "tabline_data", data)
+  tabs.store_session_data()
+end
+
+--- 啟動或 session 載入後重新讀取釘選（每個分頁一份時，分頁資料由 tabs.restore_session_data 還原後再延後讀取）
 function M.restore_pinned()
+  tab_pinned_cache = {}
+  if pin_per_tab() then
+    return
+  end
   local str = vim.g[PINNED_KEY]
   if type(str) ~= "string" or str == "" then
     return
   end
-  pinned = {}
-  for _, path in ipairs(vim.split(str, ",", { plain = true })) do
-    local buf = fn.bufnr(path)
-    if buf ~= -1 then
-      pinned[buf] = true
-    end
-  end
+  shared_pinned = paths_to_set(vim.split(str, ",", { plain = true }))
 end
 
 function M.toggle_pin(buf)
-  if pinned[buf] then
-    pinned[buf] = nil
-  else
-    pinned[buf] = true
-  end
+  local set = pinned_set()
+  set[buf] = not set[buf] or nil
   M.persist_pinned()
 end
 
+--- buffer 被 wipeout：從釘選移除（每個分頁一份時，所有分頁存的路徑都移除，
+--- 之後再開同一個檔案不會又出現在釘選裡）
 function M.forget(buf)
   group_of_cache[buf] = nil
-  if pinned[buf] then
-    pinned[buf] = nil
-    M.persist_pinned()
+  if not pin_per_tab() then
+    if shared_pinned[buf] then
+      shared_pinned[buf] = nil
+      M.persist_pinned()
+    end
+    return
+  end
+  for _, set in pairs(tab_pinned_cache) do
+    set[buf] = nil
+  end
+  local path = api.nvim_buf_get_name(buf)
+  local tabs = require("user.core.tabline.tabs")
+  local changed = false
+  for tabnr = 1, fn.tabpagenr("$") do
+    local data = tabs.data(tabnr)
+    if type(data.pinned) == "table" and vim.tbl_contains(data.pinned, path) then
+      data.pinned = vim.tbl_filter(function(p)
+        return p ~= path
+      end, data.pinned)
+      fn.settabvar(tabnr, "tabline_data", data)
+      changed = true
+    end
+  end
+  if changed then
+    tabs.store_session_data()
   end
 end
 
