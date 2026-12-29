@@ -36,10 +36,45 @@ M.data = ensure_data
 --- 分頁資料要不要帶分組收合狀態（collapsed_groups）存進 session，由 groups.lua 依 persist_collapsed 設定
 M.persist_collapsed = false
 
-local cached = nil -- { str, width }
+local cached = nil -- { str, width, signature }
 
 function M.invalidate()
   cached = nil
+end
+
+--- 分頁的排列：每個分頁的 handle 順序、目前分頁、視窗寬度。
+--- :tabmove 沒有對應的 autocmd，用這個判斷快取是否過期、session 資料是否要更新
+---@return string
+function M.signature()
+  local handles = {}
+  for i, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    handles[i] = tab
+  end
+  return table.concat(handles, ",") .. "|" .. vim.api.nvim_get_current_tabpage() .. "|" .. vim.o.columns
+end
+
+-- 上一次寫入 session 資料時的分頁順序（只比 handle 順序，不含目前分頁與寬度）
+local stored_order = nil
+
+local function tab_order()
+  local handles = {}
+  for i, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    handles[i] = tab
+  end
+  return table.concat(handles, ",")
+end
+
+--- 分頁排列與上次畫的不同（例如 :tabmove 之後）時回傳 true；順序變了也更新 session 資料
+---@return boolean
+function M.check_changed()
+  local changed = cached ~= nil and cached.signature ~= M.signature()
+  if changed then
+    cached = nil
+  end
+  if stored_order ~= nil and stored_order ~= tab_order() then
+    M.store_session_data()
+  end
+  return changed
 end
 
 --- 把所有分頁資料寫進 vim.g.Tabline_session_data（分頁變動、session 存檔前呼叫）
@@ -59,6 +94,7 @@ function M.store_session_data()
     data[i] = d
   end
   vim.g.Tabline_session_data = fn.json_encode(data)
+  stored_order = tab_order()
 end
 
 --- session 載入後，把 vim.g.Tabline_session_data 還原到各分頁的 t:tabline_data
@@ -90,7 +126,8 @@ end
 
 ---@return string str, integer width
 function M.render()
-  if cached then
+  local signature = M.signature()
+  if cached and cached.signature == signature then
     return cached.str, cached.width
   end
 
@@ -170,7 +207,7 @@ function M.render()
 
   local str = "%#TabLineFill#%999X" .. line
   local width = vim.api.nvim_eval_statusline(str, { use_tabline = true }).width
-  cached = { str = str, width = width }
+  cached = { str = str, width = width, signature = signature }
   return str, width
 end
 

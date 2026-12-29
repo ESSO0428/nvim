@@ -8,20 +8,49 @@ local api, fn = vim.api, vim.fn
 local state = require("user.tabline.state")
 local highlights = require("user.tabline.highlights")
 
-M.options = {
+-- 圖示、尺寸、滑鼠指令一律讀 Nvim.builtin.bufferline.options（lua/user/builtin/bufferline.lua），
+-- 與 bufferline.nvim 共用同一份設定；這裡的值只在該設定缺少時使用
+local defaults = {
   tab_size = 18,
   max_name_length = 18,
   max_prefix_length = 15,
-  indicator_icon = "▎",
-  modified_icon = "",
-  close_icon = "󰅖",
-  left_trunc_marker = "",
-  right_trunc_marker = "",
-  separator = { focused = "▏", unfocused = "▕" },
-  close_command = "ForceBufferLineKill %d",
+  close_command = "bdelete! %d",
   right_mouse_command = "vert sbuffer %d",
   left_mouse_command = "buffer %d",
 }
+
+M.options = {}
+
+--- 從 Nvim.builtin.bufferline.options 讀取設定（setup 時呼叫）
+function M.load_options()
+  local o = vim.tbl_get(Nvim or {}, "builtin", "bufferline", "options") or {}
+  local function pick(key)
+    if o[key] ~= nil then
+      return o[key]
+    end
+    return defaults[key]
+  end
+  M.options = {
+    tab_size = pick("tab_size"),
+    max_name_length = pick("max_name_length"),
+    max_prefix_length = pick("max_prefix_length"),
+    indicator_icon = vim.tbl_get(o, "indicator", "icon") or "▎",
+    modified_icon = o.modified_icon or "●",
+    close_icon = o.buffer_close_icon or "x",
+    left_trunc_marker = o.left_trunc_marker or "<",
+    right_trunc_marker = o.right_trunc_marker or ">",
+    -- separator_style = "thin"（bufferline 的 thin 樣式字元）
+    separator = { focused = "▏", unfocused = "▕" },
+    close_command = pick("close_command"),
+    right_mouse_command = pick("right_mouse_command"),
+    left_mouse_command = pick("left_mouse_command"),
+    -- 點截斷標記捲到盡頭時接回另一端（只有 lualine 版 tabline 支援，未設定時關閉）
+    scroll_wrap = o.scroll_wrap == true,
+    -- 截斷標記的位置："edge"（buffer 區塊最左、最右，預設）/ "center"（畫面正中央，jumplist 按鈕的外側）
+    trunc_marker_position = o.trunc_marker_position == "center" and "center" or "edge",
+  }
+end
+M.load_options()
 
 local strwidth = api.nvim_strwidth
 
@@ -237,12 +266,50 @@ local function render_entry(buf, st, modified, group_icon)
   return str, width
 end
 
-local function trunc_marker(icon, count)
-  if count <= 0 then
-    return "", 0
+-- 截斷標記：固定在 buffer 區塊的最左、最右，一直顯示，寬度固定（數字保留三位數），
+-- 避免點太快時誤點到分組標籤或 buffer。沒有藏起來的 buffer 時不顯示數字。
+-- 點擊往該方向捲動（direction：0 = 左、1 = 右）
+local function marker_width(icon)
+  return 6 + strwidth(icon) -- " " + 三位數 + " " + 圖示 + " "
+end
+
+-- 左右鏡像：左 = " 數字 圖示 "、右 = " 圖示 數字 "，數字都在外側，圖示離外側與離 buffer 的距離兩邊相同
+local function trunc_marker(icon, count, direction)
+  local num = count > 0 and tostring(count) or ""
+  local text = direction == 0 and (" %3s %s "):format(num, icon) or (" %s %-3s "):format(icon, num)
+  local str = hl("BufferLineTruncMarker") .. "%" .. direction .. "@v:lua.UserTabline.scroll@" .. text .. "%X"
+  return str, marker_width(icon)
+end
+
+---------------------------------------------------------------------------
+-- 捲動（點截斷標記）：只改變顯示範圍，不切換 buffer；切換 buffer 時回到以目前 buffer 為中心
+---------------------------------------------------------------------------
+
+---@type {mode: "start"|"end", key: any}?
+local view = nil
+-- 上一次畫面左右兩側第一個被藏起來的項目（捲動時從這裡開始排），以及整個清單的頭尾
+local edge = { left = nil, right = nil, first = nil, last = nil }
+
+function M.reset_view()
+  view = nil
+end
+
+--- 捲到盡頭時，scroll_wrap 開啟就接回另一端（與 <C-l> / <C-j> 的循環相同）
+---@param direction integer 0 = 往左、1 = 往右
+function M.scroll(direction)
+  if direction == 0 then
+    if edge.left ~= nil then
+      view = { mode = "end", key = edge.left }
+    elseif M.options.scroll_wrap and edge.last ~= nil then
+      view = { mode = "end", key = edge.last }
+    end
+  else
+    if edge.right ~= nil then
+      view = { mode = "start", key = edge.right }
+    elseif M.options.scroll_wrap and edge.first ~= nil then
+      view = { mode = "start", key = edge.first }
+    end
   end
-  local text = " " .. count .. " "
-  return hl("BufferLineFill") .. text .. icon .. " ", strwidth(text) + strwidth(icon) + 1
 end
 
 -- 分組標籤：" █名稱█ "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
@@ -252,15 +319,25 @@ local function group_start(g, count)
   local str = hl("BufferLineFill") .. " " .. "%" .. g.index .. "@v:lua.UserTabline.group@"
     .. hl("BufferLineGroupSeparator") .. "█" .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
     .. hl("BufferLineGroupSeparator") .. "█" .. "%X" .. hl("BufferLineFill") .. " "
-  return { str = str, width = strwidth(label) + 4 }
+  return { str = str, width = strwidth(label) + 4, key = "group:" .. g.id }
 end
 
-local GROUP_END = { str = "%#BufferLineFill# ", width = 1 }
+local function group_end(g)
+  return { str = "%#BufferLineFill# ", width = 1, key = "end:" .. g.id }
+end
 
 --- 組合 buffer 列表
+---@class TablineExtra
+---@field str string
+---@field width integer
+
 ---@param available integer 可用寬度
+---@param extras {left: TablineExtra?, right: TablineExtra?, center: TablineExtra?, anchor: integer?}? 額外區塊（jumplist 按鈕）：
+---  left 放在左標記之前、right 放在右標記之後、center 置中在 anchor（畫面中心點在 buffer 區塊中的欄位），
+---  buffer 排在它的兩側。trunc_marker_position = "center" 時，截斷標記也放到中央那一組的外側。
 ---@return string str, integer width 實際使用的寬度
-function M.buffers(available)
+function M.buffers(available, extras)
+  extras = extras or {}
   local groups = require("user.tabline.groups")
   local order = state.get()
   if #order == 0 then
@@ -289,14 +366,14 @@ function M.buffers(available)
     end
     if not (pill and groups.is_collapsed(g)) then
       for _, buf in ipairs(section.bufs) do
-        items[#items + 1] = { buf = buf, group_icon = g.icon, pill_index = pill_index }
+        items[#items + 1] = { buf = buf, key = buf, group_icon = g.icon, pill_index = pill_index }
         if buf == current then
           cur = #items
         end
       end
     end
     if pill then
-      items[#items + 1] = GROUP_END
+      items[#items + 1] = group_end(g)
     end
   end
 
@@ -317,40 +394,105 @@ function M.buffers(available)
   end
 
   cur = cur or 1
-  -- 預留截斷標記的寬度（數字最多到三位數）
-  local marker_room = 2 * (strwidth(M.options.left_trunc_marker) + 6)
+  -- 兩側截斷標記一直顯示、寬度固定
+  local marker_left_w = marker_width(M.options.left_trunc_marker)
+  local marker_right_w = marker_width(M.options.right_trunc_marker)
+  local markers_center = M.options.trunc_marker_position == "center"
 
-  -- 從目前 buffer 往兩側展開，左右輪流，放滿就停
-  local function layout(room_total)
-    local first, last = cur, cur
-    local used = resolve(cur).width
-    local grow_left = true
-    while first > 1 or last < n do
-      local progressed = false
-      for _ = 1, 2 do
-        if grow_left and first > 1 then
-          local w = resolve(first - 1).width + sep_width(first - 1)
-          local room = (first - 1 > 1 or last < n) and marker_room or 0
-          if used + w + room <= room_total then
-            first, used, progressed = first - 1, used + w, true
-          end
-        elseif not grow_left and last < n then
-          local w = resolve(last + 1).width + sep_width(last)
-          local room = (first > 1 or last + 1 < n) and marker_room or 0
-          if used + w + room <= room_total then
-            last, used, progressed = last + 1, used + w, true
-          end
-        end
-        grow_left = not grow_left
-      end
-      if not progressed then
+  -- 中央那一組：jumplist 按鈕（若放中央），trunc_marker_position = "center" 時外側再加兩個截斷標記
+  local center
+  if extras.center or markers_center then
+    local inner = extras.center or { str = "", width = 0 }
+    local width = inner.width + (markers_center and (marker_left_w + marker_right_w) or 0)
+    center = {
+      width = width,
+      col = (extras.anchor or math.floor(available / 2)) - math.floor(width / 2),
+      inner = inner,
+    }
+  end
+  -- 標記放在邊緣時才佔用兩端的寬度
+  local left_w = markers_center and 0 or marker_left_w
+  local right_w = markers_center and 0 or marker_right_w
+  local extra_w = (extras.left and extras.left.width or 0) + (extras.right and extras.right.width or 0)
+    + (center and center.width or 0)
+  local room = available - left_w - right_w - extra_w
+
+  -- 排版起點：平常以目前 buffer 為中心往兩側輪流展開；
+  -- 捲動後從指定項目往捲動方向排滿，再補另一側
+  local seed, prefer = cur, "both"
+  if view then
+    local found
+    for i, it in ipairs(items) do
+      if it.key == view.key then
+        found = i
         break
+      end
+    end
+    if found then
+      seed, prefer = found, view.mode == "start" and "right" or "left"
+    else
+      view = nil
+    end
+  end
+
+  local function layout(room_total)
+    local first, last = seed, seed
+    local used = resolve(seed).width
+    local function try_left()
+      if first <= 1 then
+        return false
+      end
+      local w = resolve(first - 1).width + sep_width(first - 1)
+      if used + w <= room_total then
+        first, used = first - 1, used + w
+        return true
+      end
+      return false
+    end
+    local function try_right()
+      if last >= n then
+        return false
+      end
+      local w = resolve(last + 1).width + sep_width(last)
+      if used + w <= room_total then
+        last, used = last + 1, used + w
+        return true
+      end
+      return false
+    end
+
+    if prefer == "both" then
+      -- 左右輪流，放滿就停
+      local grow_left = true
+      while true do
+        local progressed = false
+        for _ = 1, 2 do
+          if grow_left then
+            progressed = try_left() or progressed
+          else
+            progressed = try_right() or progressed
+          end
+          grow_left = not grow_left
+        end
+        if not progressed then
+          break
+        end
+      end
+    else
+      -- 先往捲動方向排滿，剩下的空間再補另一側
+      local primary, secondary = try_right, try_left
+      if prefer == "left" then
+        primary, secondary = try_left, try_right
+      end
+      while primary() do
+      end
+      while secondary() do
       end
     end
     return first, last
   end
 
-  local first, last = layout(available)
+  local first, last = layout(room)
 
   -- 固定標籤（groups.options.sticky_label）：最左邊看得到的那一組，標籤被捲出畫面時固定顯示在最左邊，
   -- 隨時看得到是哪一組，也能直接點擊收合（目前所在組的標籤被捲走時，最左邊就是目前的組）
@@ -359,7 +501,7 @@ function M.buffers(available)
     local pill_index = items[first].pill_index
     if pill_index and pill_index < first then
       sticky = items[pill_index]
-      first, last = layout(available - sticky.width)
+      first, last = layout(room - sticky.width)
       -- 扣掉寬度後最左邊可能換成另一組
       local again = items[first].pill_index
       if again ~= pill_index then
@@ -379,29 +521,112 @@ function M.buffers(available)
     return c
   end
 
+  -- [左側區塊][左標記][固定標籤][buffer…（正中央區塊）…][空白][右標記][右側區塊]，整段剛好佔滿 available
+  local left_extra_w = extras.left and extras.left.width or 0
+  local right_extra_w = extras.right and extras.right.width or 0
+  local sticky_w = sticky and sticky.width or 0
+  local content_start = left_extra_w + left_w + sticky_w
+  local content_room = available - content_start - right_w - right_extra_w
+
+  -- 中央那一組的字串：標記放中央時，數字依這次排出的範圍（from..to）計算
+  local function center_str(from, to)
+    if not markers_center then
+      return center.inner.str
+    end
+    return trunc_marker(M.options.left_trunc_marker, count_bufs(1, from - 1), 0)
+      .. center.inner.str
+      .. trunc_marker(M.options.right_trunc_marker, count_bufs(to + 1, n), 1)
+  end
+
+  -- buffer 片段依序排入；有正中央區塊時，跨不過它的 buffer 移到右半邊，左半邊補空白
+  local function build(from, to)
+    local pieces = {}
+    for i = from, to do
+      local it = resolve(i)
+      pieces[#pieces + 1] = { str = it.str, width = it.width }
+      if i < to and sep_width(i) == 1 then
+        pieces[#pieces + 1] = {
+          str = hl("BufferLineSeparator") .. (it.focused and M.options.separator.focused or M.options.separator.unfocused),
+          width = 1,
+          sep = true,
+        }
+      end
+    end
+    local out, x = {}, 0
+    if not center then
+      for _, piece in ipairs(pieces) do
+        out[#out + 1], x = piece, x + piece.width
+      end
+      return out, x
+    end
+    local gap_at = math.min(math.max(center.col - content_start, 0), math.max(content_room - center.width, 0))
+    local placed = false
+    local function place()
+      -- 中央區塊前後不放分隔線
+      if out[#out] and out[#out].sep then
+        x = x - out[#out].width
+        table.remove(out)
+      end
+      out[#out + 1] = { str = hl("BufferLineFill") .. string.rep(" ", math.max(gap_at - x, 0)) .. center_str(from, to) }
+      x = math.max(gap_at, x) + center.width
+      placed = true
+    end
+    for _, piece in ipairs(pieces) do
+      if not placed and x + piece.width > gap_at then
+        place()
+        if not piece.sep then
+          out[#out + 1], x = piece, x + piece.width
+        end
+      else
+        out[#out + 1], x = piece, x + piece.width
+      end
+    end
+    if not placed then
+      place()
+    end
+    return out, x
+  end
+
+  local content, content_width = build(first, last)
+  -- 放入正中央區塊後可能超出：從離目前 buffer 較遠的一側減少
+  while content_width > content_room and first < last do
+    if last > cur then
+      last = last - 1
+    elseif first < cur then
+      first = first + 1
+    else
+      break
+    end
+    content, content_width = build(first, last)
+  end
+
+  edge.left = items[first - 1] and items[first - 1].key or nil
+  edge.right = items[last + 1] and items[last + 1].key or nil
+  edge.first, edge.last = items[1].key, items[n].key
+
   local parts = {}
-  local width = 0
+  if extras.left then
+    parts[#parts + 1] = extras.left.str
+  end
+  if not markers_center then
+    parts[#parts + 1] = (trunc_marker(M.options.left_trunc_marker, count_bufs(1, first - 1), 0))
+  end
   if sticky then
     parts[#parts + 1] = sticky.str
-    width = sticky.width
   end
-  local left_marker, left_width = trunc_marker(M.options.left_trunc_marker, count_bufs(1, first - 1))
-  parts[#parts + 1] = left_marker
-  width = width + left_width
-  for i = first, last do
-    local it = resolve(i)
-    parts[#parts + 1] = it.str
-    width = width + it.width
-    if i < last and sep_width(i) == 1 then
-      parts[#parts + 1] = hl("BufferLineSeparator")
-        .. (it.focused and M.options.separator.focused or M.options.separator.unfocused)
-      width = width + 1
-    end
+  for _, piece in ipairs(content) do
+    parts[#parts + 1] = piece.str
   end
-  local right_marker, right_width = trunc_marker(M.options.right_trunc_marker, count_bufs(last + 1, n))
-  parts[#parts + 1] = right_marker
+  local fill = math.max(content_room - content_width, 0)
+  parts[#parts + 1] = hl("BufferLineFill") .. string.rep(" ", fill)
+  if not markers_center then
+    parts[#parts + 1] = (trunc_marker(M.options.right_trunc_marker, count_bufs(last + 1, n), 1))
+  end
+  if extras.right then
+    parts[#parts + 1] = extras.right.str
+  end
   parts[#parts + 1] = hl("BufferLineFill")
-  return table.concat(parts), width + right_width
+  return table.concat(parts), content_start + content_width + fill + right_w + right_extra_w
 end
 
 return M

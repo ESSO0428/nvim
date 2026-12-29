@@ -10,6 +10,8 @@ local render = require("user.tabline.render")
 local tabs = require("user.tabline.tabs")
 local highlights = require("user.tabline.highlights")
 local groups = require("user.tabline.groups")
+local offsets = require("user.tabline.offsets")
+local jumplist = require("user.tabline.jumplist")
 
 M.active = false
 
@@ -33,12 +35,32 @@ end
 -- 與 bufferline 的透明 BufferLineFill 不同。這裡自己補滿寬度，lualine 的 %= 寬度就是 0。
 ---------------------------------------------------------------------------
 
+--- 整行：[左側 offset][buffer 區塊][右側 offset][分頁]；jumplist 按鈕依設定放在 buffer 區塊左、右，
+--- 或固定在整行的正中央
 function M.component()
   local columns = vim.o.columns
   local tabs_str, tabs_width = tabs.render()
-  local buffers_str, buffers_width = render.buffers(columns - tabs_width)
-  local fill = math.max(columns - tabs_width - buffers_width, 0)
-  return buffers_str .. "%#BufferLineFill#" .. string.rep(" ", fill) .. tabs_str
+  local off = offsets.get()
+  local area = columns - tabs_width - off.left_size - off.right_size
+
+  -- anchor：畫面中心點在 buffer 區塊中的欄位（中央那一組依此置中）
+  local extras = { anchor = math.floor(columns / 2) - off.left_size }
+  local placement = jumplist.placement()
+  if placement then
+    local str, width = jumplist.render()
+    if width > 0 then
+      if placement == "center" then
+        -- 按鈕片段結尾有一格空白，前面補一格讓左右對稱
+        extras.center = { str = "%#BufferLineFill# " .. str, width = width + 1 }
+      else
+        extras[placement] = { str = str, width = width }
+      end
+    end
+  end
+
+  local buffers_str, buffers_width = render.buffers(area, extras)
+  local fill = math.max(area - buffers_width, 0)
+  return off.left .. buffers_str .. "%#BufferLineFill#" .. string.rep(" ", fill) .. off.right .. tabs_str
 end
 
 ---------------------------------------------------------------------------
@@ -107,6 +129,54 @@ function M.go_to(n)
   end
 end
 
+--- 關閉目前 buffer 左邊或右邊所有看得到的 buffer（依畫面順序，略過收合組；與 bufferline 相同，
+--- 對每個 buffer 執行 close_command，也就是 ForceBufferLineKill：未存檔的修改會丟掉）
+---@param direction "left" | "right"
+function M.close_in_direction(direction)
+  local visible = vim.tbl_filter(function(buf)
+    return not groups.is_hidden(buf)
+  end, (nav_order()))
+  local current = api.nvim_get_current_buf()
+  local i
+  for k, buf in ipairs(visible) do
+    if buf == current then
+      i = k
+    end
+  end
+  if not i then
+    return
+  end
+  local targets = direction == "left" and vim.list_slice(visible, 1, i - 1) or vim.list_slice(visible, i + 1)
+  for _, buf in ipairs(targets) do
+    if api.nvim_buf_is_valid(buf) then
+      vim.cmd(render.options.close_command:format(buf))
+    end
+  end
+  refresh(true)
+end
+
+--- 排序方式（與 bufferline 的 sorters 相同）
+local sort_keys = {
+  directory = function(buf)
+    return fn.fnamemodify(api.nvim_buf_get_name(buf), ":p")
+  end,
+  extension = function(buf)
+    return fn.fnamemodify(api.nvim_buf_get_name(buf), ":e")
+  end,
+  -- 絕對路徑在前、相對路徑在後，再依路徑
+  relative_directory = function(buf)
+    local path = api.nvim_buf_get_name(buf)
+    return (fn.fnamemodify(path, ":p") ~= path and "1" or "0") .. path
+  end,
+}
+
+---@param by "directory" | "extension" | "relative_directory"
+function M.sort_by(by)
+  state.sort_by(sort_keys[by])
+  render.mark_duplicates_dirty()
+  refresh(true)
+end
+
 --- 關閉 buffer 前切到 tabline 上的相鄰 buffer（給 bufferlinekill.lua 用），規則與原本相同：
 --- 是組內最後一個（且組內不只一個）或整體最後一個就往前，否則往後
 ---@param windows integer[]
@@ -161,6 +231,14 @@ function UserTabline.tab(tabnr)
   vim.cmd(tabnr .. "tabnext")
 end
 
+--- 點截斷標記：往左（0）或往右（1）捲動
+function UserTabline.scroll(direction, _, button)
+  if button == "l" then
+    render.scroll(direction)
+    refresh(true)
+  end
+end
+
 --- 點分組標籤：切換收合
 function UserTabline.group(index, _, button)
   if button == "l" then
@@ -179,6 +257,11 @@ local function create_commands()
   cmd("BufferLineCyclePrev", function() M.cycle(-1) end, { force = true })
   cmd("BufferLineMoveNext", function() M.move(1) end, { force = true })
   cmd("BufferLineMovePrev", function() M.move(-1) end, { force = true })
+  cmd("BufferLineCloseLeft", function() M.close_in_direction("left") end, { force = true })
+  cmd("BufferLineCloseRight", function() M.close_in_direction("right") end, { force = true })
+  cmd("BufferLineSortByDirectory", function() M.sort_by("directory") end, { force = true })
+  cmd("BufferLineSortByExtension", function() M.sort_by("extension") end, { force = true })
+  cmd("BufferLineSortByRelativeDirectory", function() M.sort_by("relative_directory") end, { force = true })
   cmd("BufferLineGoToBuffer", function(opts)
     M.go_to(tonumber(opts.args) or 1)
   end, { nargs = 1, force = true })
@@ -248,6 +331,7 @@ local function create_autocmds()
   -- 切換 buffer 時立即重畫（目前 buffer 的標示要跟上）
   au("BufEnter", function(args)
     groups.on_enter(args.buf)
+    render.reset_view() -- 捲動過的畫面回到以目前 buffer 為中心
     refresh(true)
   end)
   au("OptionSet", function()
@@ -287,8 +371,18 @@ local function create_autocmds()
     tabs.invalidate()
     refresh()
   end)
+  -- :tabmove 沒有對應的 autocmd：每次處理完指令（SafeState）比對分頁排列，有變動就立即重畫
+  au("SafeState", function()
+    if vim.g.SessionLoad ~= 1 and tabs.check_changed() then
+      refresh(true)
+    end
+  end)
   au("VimResized", function()
     tabs.invalidate()
+    refresh()
+  end)
+  -- 側欄（offset）開關、調整寬度
+  au({ "WinResized", "WinNew", "WinClosed" }, function()
     refresh()
   end)
 
@@ -340,6 +434,11 @@ function M.setup()
   -- 原本在 tabline.nvim 的設定裡：session 要存分頁與全域變數（buffer 順序、分頁名稱都在 vim.g）
   vim.opt.sessionoptions:append({ "tabpages", "globals" })
   vim.opt.guioptions:remove("e")
+  render.load_options()
+  -- builtin/bufferline.lua 的 jumplist 按鈕在 <C-o> / <C-i> 後會呼叫這個函式，讓按鈕的可用狀態更新
+  _G.BufferlineCacheInvalidate = function()
+    refresh(true)
+  end
   highlights.setup()
   groups.load()
   state.restore_positions()

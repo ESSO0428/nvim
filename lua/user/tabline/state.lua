@@ -100,6 +100,24 @@ function M.swap(a, b)
   M.save_positions()
 end
 
+--- 依 key 排序後存起來（與 bufferline 的 BufferLineSortBy* 相同的比較方式）；
+--- key 相同時維持原本的先後（bufferline 用的 table.sort 不保證這點）
+---@param key fun(buf: integer): any
+function M.sort_by(key)
+  local order = M.get()
+  local keys, pos = {}, {}
+  for i, buf in ipairs(order) do
+    keys[buf], pos[buf] = key(buf), i
+  end
+  table.sort(order, function(a, b)
+    if keys[a] ~= keys[b] then
+      return keys[a] < keys[b]
+    end
+    return pos[a] < pos[b]
+  end)
+  M.save_positions()
+end
+
 ---@param from integer
 ---@param to integer
 function M.move(from, to)
