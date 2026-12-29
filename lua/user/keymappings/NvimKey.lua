@@ -192,6 +192,7 @@ Nvim.keys.normal_mode["<A-BS>"]          = "<cmd>cd ../<cr>"
 Nvim.keys.normal_mode["<leader><A-BS>"]  = "<cmd>cd %:p:h <cr>"
 Nvim.keys.normal_mode["<leader>r<A-BS>"] = "<cmd>execute ':cd ' . g:WorkDirectoryPath<cr>"
 Nvim.keys.normal_mode['<leader>se']      = { '<cmd>SessionManager load_session<cr>' }
+Nvim.keys.normal_mode['<leader>sE']      = { '<cmd>SessionBackupRestore<cr>' }
 
 Nvim.keys.normal_mode["<M-n>"]           = { "<cmd>lua require('illuminate').goto_next_reference(wrap)<cr>" }
 Nvim.keys.normal_mode["<M-N>"]           = { "<cmd>lua require('illuminate').goto_prev_reference(wrap)<cr>" }

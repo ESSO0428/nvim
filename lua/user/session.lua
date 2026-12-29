@@ -82,10 +82,21 @@ function utils.load_session(filename, discard_current)
     })
   end
 
+  -- silent!：session 檔裡個別指令出錯時（例如檔案改短後摺疊範圍失效 E16/E490、目錄已搬走 E344）
+  -- 略過繼續執行，版面照樣還原完成；不加的話第一個錯誤就中止，只會載入一半。
+  -- 錯誤訊息從 v:errmsg 取出（只保留最後一個），載入後通知。
+  -- E31（No such mapping）不通知：開檔時 ftplugin 的 b:undo_ftplugin 會用 sil! nunmap 清掉
+  -- 可能不存在的對應，錯誤本來就被 sil! 吞掉，但 v:errmsg 仍會留下，並不是 session 有問題
+  -- 與上游相同：載入期間關閉 swapfile，避免其他 nvim 開著同一個檔案時跳出 E325 ATTENTION
+  local swapfile = vim.o.swapfile
+  vim.o.swapfile = false
+  vim.v.errmsg = ""
   local ok_source, source_err = pcall(
     vim.cmd,
-    "silent source " .. vim.fn.fnameescape(filename)
+    "silent! source " .. vim.fn.fnameescape(filename)
   )
+  vim.o.swapfile = swapfile
+  local skipped_err = vim.v.errmsg
 
   -- Post event 前先解除 loading，
   -- bufferline 的 Post callback 才能清除快取並重繪。
@@ -140,6 +151,13 @@ function utils.load_session(filename, discard_current)
     return false
   end
 
+  if skipped_err ~= "" and not skipped_err:match("^E31:") then
+    vim.notify(
+      ("Session loaded, some commands were skipped:\n%s\n(:SessionBackupRestore loads an earlier version)"):format(skipped_err),
+      vim.log.levels.WARN
+    )
+  end
+
   return true
 end
 
@@ -190,3 +208,4 @@ if next(vim.fn.argv()) ~= nil then
   opt.autosave_last_session = false
 end
 session_manager.setup(opt)
+require("user.session_extras")
