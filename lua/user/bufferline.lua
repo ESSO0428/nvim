@@ -176,9 +176,23 @@ local group_items = {}
 vim.list_extend(group_items, special_items)
 vim.list_extend(group_items, auto_ft_items)
 
+-- 分組開關：false 時不分組（釘選仍排在最前面）。新舊 tabline 都看這個值；
+-- lualine 版 tabline 另外可用 :BufferLineGroupsToggle 在執行中切換。
+Nvim.builtin.bufferline.groups_enabled = true
+
 Nvim.builtin.bufferline.options.groups = {
   options = {
-    toggle_hidden_on_enter = true,
+    -- 用 :b、Telescope 等方式開啟收合組裡的 buffer 時，是否自動展開那一組
+    -- （lualine 版 tabline 未設定時預設 true；bufferline.nvim 未設定時預設 false）
+    toggle_hidden_on_enter = false,
+    -- 最左邊看得到的那一組，標籤被捲出畫面時固定顯示在最左邊
+    -- （只有 lualine 版 tabline 支援，未設定時關閉）
+    sticky_label = true,
+    -- 每個分頁各自記錄哪些組收合（存在 t:tabline_data.collapsed_groups；新分頁用預設值）
+    -- （只有 lualine 版 tabline 支援，未設定時關閉：所有分頁共用）
+    collapse_per_tab = true,
+    -- 收合狀態存進 session（只有 lualine 版 tabline 支援，未設定時關閉）
+    persist_collapsed = true,
   },
   items = group_items,
 }

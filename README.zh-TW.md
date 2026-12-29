@@ -16,6 +16,7 @@ date: 2025-08-16
   - [支援的 Neovim 版本](#支援的-neovim-版本)
   - [安裝方式](#安裝方式)
   - [可選：沿用舊 LunarVim 資料路徑](#可選沿用舊-lunarvim-資料路徑)
+  - [Tabline（lualine 版）](#tablinelualine-版)
   - [注意事項](#注意事項)
     - [一般環境與舊 server 的 Neovim binary 安裝方式](#一般環境與舊-server-的-neovim-binary-安裝方式)
     - [Tree-sitter / nvim-treesitter 需求](#tree-sitter--nvim-treesitter-需求)
@@ -147,6 +148,55 @@ local path_profile = "lvim" -- or "nvim"
 make migrate-help
 make migrate-all
 ```
+
+## Tabline（lualine 版）
+
+tabline（buffer 列表加上分頁）是自己寫的模組，放在 `lua/user/core/tabline/`，透過 lualine 的 `tabline` 區塊顯示，取代 `bufferline.nvim` 和 `tabline.nvim`。
+
+### 為什麼要自己做
+
+- `bufferline.nvim` 從 2025-01 之後就沒有更新。
+- buffer 多的時候會變慢：buffer 每次在「已修改」和「未修改」之間切換（`r`、`R`、undo/redo、補全），整條 tabline 都要重算。大約 140 個 buffer 時，一次要幾十毫秒到幾秒，會明顯卡頓。
+- `tabline.nvim` **每次**重畫都會重新建立 highlight，並把所有分頁資料重新轉成 JSON。
+
+### 保留了什麼、新增了什麼
+
+- 外觀相同：圖示、指示條、分組和膠囊形標籤、同名檔案的目錄前綴、診斷數量、側欄 offset、分頁名稱。指令名稱也相同（`BufferLineCycleNext`、`BufferLineMoveNext`、`BufferLineGroupToggle`、`TablineTabRename` 等），所以按鍵設定不用改。
+- session 變數相同（`BufferlinePositions`、`BufferlinePinnedBuffers`、`Tabline_session_data`），新舊版本存的 session 可以互相還原。
+- 新增的功能：
+  - 可以點的截斷標記，點了會捲動 buffer 列表，可以設定捲到底後循環。
+  - 最左邊那一組的固定標籤。
+  - 每個分頁各自記錄分組收合狀態，並存進 session。
+  - jumplist 按鈕，可以放在左、中、右。
+  - 檔案已經不存在的 buffer，名稱加刪除線。
+
+### 效能
+
+同一台機器上的一次實測：138 個 buffer，其中 60 個有診斷，目前停在一個大型 markdown，這是讀其他 buffer 選項最慢的情況。這裡的 `master` 已經包含先前對 `lua/user/builtin/bufferline.lua` 裡 `custom_filter` 的修正。數字會隨主機負載和 NFS 變動，原始數據見設計文件。
+
+| 項目 | bufferline.nvim + tabline.nvim | lualine 版 | 約快幾倍 |
+|---|---|---|---|
+| 平常重畫 | 0.53 到 1.40 ms | 0.005 ms | 約 110 到 270 倍 |
+| 完整重算一次 | 64 到 110 ms | 0.8 到 2.1 ms | 約 50 到 80 倍 |
+| 修改狀態改變後 | 64 到 110 ms | 3.8 到 11 ms | 約 10 到 30 倍 |
+| 診斷改變後 | 46 到 57 ms | 1.6 到 3.3 ms | 約 15 到 35 倍 |
+
+新版最慢的情況也在一個 60 fps 畫面的時間（約 16 ms）以內。修正 `custom_filter` 之前，修改狀態改變一次大約要 2 秒。
+
+快的原因：
+
+- **能快取的都快取**：整條 tabline、每個 buffer 的片段（依狀態、是否修改、診斷分開存）、分頁區、分組結果、同名檔案前綴、診斷統計。
+- **只在真的有變化時才重算**：每個快取都綁定會讓它過期的事件；修改狀態改變時，只換掉目前那個 buffer 的片段。
+- **只處理畫面上看得到的**：從目前的 buffer 往兩側展開，放滿就停，138 個 buffer 通常只處理 10 個左右，不是全部算完再裁切。
+- **避免昂貴的呼叫**：讀其他 buffer 的選項用 `getbufvar`，不切換 buffer；檢查檔案是否存在用非同步的 `fs_stat`。
+
+### 切換與設定
+
+- 切回 `bufferline.nvim` 加 `tabline.nvim`：把 `lua/plugins/ui.lua` 開頭的 `use_bufferline` 改成 `true`，重開 nvim。
+- 新舊兩版共用的設定：
+  - `lua/user/builtin/bufferline.lua`：圖示、寬度、highlight、側欄 offset、`custom_filter`，以及只有 lualine 版會用到的選項（`scroll_wrap`、`trunc_marker_position`、`jumplist_buttons`、`missing_files`、`missing_check_interval`）。
+  - `lua/user/bufferline.lua`：分組規則和分組選項（`groups_enabled`、`toggle_hidden_on_enter`、`sticky_label`、`collapse_per_tab`、`persist_collapsed`）。
+- 設計文件：`docs/superpowers/specs/2026-12-29-lualine-tabline-design.md`。
 
 ## 注意事項
 

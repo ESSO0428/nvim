@@ -5,6 +5,11 @@ local M = {}
 -- 或 HiPhish/rainbow-delimiters.nvim (推薦)
 
 local function switch_to_bufferline_neighbor(windows)
+  -- lualine 版 tabline（lua/plugins/ui.lua 的 use_bufferline = false）：依它的順序找相鄰 buffer
+  if not vim.g.user_use_bufferline then
+    return require("user.core.tabline").switch_to_neighbor(windows)
+  end
+
   local bufferline = require("bufferline")
   local state = require("bufferline.state")
 

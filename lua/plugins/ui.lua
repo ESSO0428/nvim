@@ -1,6 +1,12 @@
+-- tabline 切換：false 使用 lualine 版 tabline（user/core/tabline）；true 回到 bufferline.nvim + tabline.nvim。
+-- 改完重開 nvim 生效。兩邊讀寫相同的 session 變數與同名指令，按鍵不必修改。
+local use_bufferline = false
+vim.g.user_use_bufferline = use_bufferline
+
 return {
   {
     "akinsho/bufferline.nvim",
+    enabled = use_bufferline,
     -- event = "VeryLazy", -- ★ 新增
     event = "User FileOpened",
     dependencies = {
@@ -28,6 +34,11 @@ return {
       local builtin_bufferline = vim.deepcopy(Nvim.builtin.bufferline or {})
 
       local bufferline_options = vim.deepcopy(builtin_bufferline.options or {})
+
+      -- 分組開關（lua/user/bufferline.lua）：關閉時不給 bufferline 分組設定
+      if builtin_bufferline.groups_enabled == false then
+        bufferline_options.groups = nil
+      end
 
       -- 加入預設 ungrouped group。
       local ok_groups, groups = pcall(require, "bufferline.groups")
@@ -714,7 +725,12 @@ return {
           lualine_y = {},
           lualine_z = {},
         },
+        tabline = (not use_bufferline) and require("user.core.tabline").lualine_tabline() or nil,
       }
+
+      if not use_bufferline then
+        require("user.core.tabline").setup()
+      end
 
       -- 當其他功能把 laststatus 切成非 3 時，視為該功能暫時接管 statusline，
       -- 此時禁止 lualine 繼續覆寫 statusline；回到 3 再恢復刷新。

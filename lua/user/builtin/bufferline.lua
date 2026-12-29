@@ -123,18 +123,73 @@ _G.BufferlineJumpForward = function(...)
   jump_and_refresh("<C-i>")
 end
 
+-- jumplist 按鈕的位置（只有 lualine 版 tabline 看這個值）："left" / "center"（整行正中央）/ "right"，
+-- 未設定時不顯示。bufferline.nvim 模式一律顯示在最左邊（custom_areas.left）。
+Nvim.builtin.bufferline.jumplist_buttons = "center"
+
+-- 檔案不存在的 buffer（外部刪除、切到沒有這個檔案的分支…）名稱加刪除線（只有 lualine 版 tabline 支援）。
+-- missing_files：true 開啟（未設定時預設開啟）、false 關閉（不做任何檔案檢查，也不啟動定時器）。
+-- 用 :e 開啟、還沒存檔的新檔案不算。進入 buffer、切回 Neovim 時檢查，另外每 missing_check_interval 秒
+-- 在背景檢查一次（0 = 不定時檢查）
+Nvim.builtin.bufferline.missing_files = true
+Nvim.builtin.bufferline.missing_check_interval = 30
+
 vim.api.nvim_set_hl(0, "BufferLineJumpDisabled", {
   link = "Comment",
 })
 
+-- highlight 覆寫（bufferline.nvim 與 lualine 版 tabline 共用；key 用 bufferline 的命名，
+-- 例如 buffer_selected = BufferLineBufferSelected）
+-- 目前 buffer 的底色：圖示會自動跟著套用，這裡列出其餘「目前 buffer」的部分，底色才不會斷開
+local selected_bg = "#2f3549"
+local readable_fg = "#a9b1d6" -- 沒選中的 buffer 文字（原本是 Comment 色 #71839b + 斜體，對比偏低）
+
+local selected_highlights = {}
+for _, key in ipairs({
+  "indicator_selected", "close_button_selected", "modified_selected", "duplicate_selected",
+  "error_selected", "error_diagnostic_selected", "warning_selected", "warning_diagnostic_selected",
+  "info_selected", "info_diagnostic_selected", "hint_selected", "hint_diagnostic_selected", "diagnostic_selected",
+}) do
+  selected_highlights[key] = { bg = selected_bg }
+end
+
 Nvim.builtin.bufferline.highlights = vim.tbl_deep_extend("force", Nvim.builtin.bufferline.highlights or {}, {
   background = {
+    fg = readable_fg,
+    italic = false,
+  },
+  buffer_visible = {
+    fg = readable_fg,
+  },
+  close_button = {
+    fg = "#7a88b8",
+  },
+  close_button_visible = {
+    fg = "#7a88b8",
+  },
+  duplicate = {
+    fg = "#8a94bd",
+    italic = true,
+  },
+  duplicate_visible = {
+    fg = "#8a94bd",
     italic = true,
   },
   buffer_selected = {
     bold = true,
+    bg = selected_bg,
   },
-})
+}, selected_highlights, (function()
+  -- 沒選中、有診斷的 buffer：名稱與數量用淡淡的等級顏色（預設是 Comment 色，比一般 buffer 更暗）
+  local tints = { error = "#e0868a", warning = "#e3c08d", info = "#7dcfff", hint = "#7fd1b9" }
+  local t = { diagnostic = { fg = readable_fg }, diagnostic_visible = { fg = readable_fg } }
+  for level, color in pairs(tints) do
+    for _, suffix in ipairs({ "", "_visible", "_diagnostic", "_diagnostic_visible" }) do
+      t[level .. suffix] = { fg = color }
+    end
+  end
+  return t
+end)())
 
 Nvim.builtin.bufferline.options = vim.tbl_deep_extend("force", {
   themable = true,
@@ -192,6 +247,11 @@ Nvim.builtin.bufferline.options = vim.tbl_deep_extend("force", {
   close_icon = "",
   left_trunc_marker = "",
   right_trunc_marker = "",
+  -- 點截斷標記捲到盡頭時接回另一端（只有 lualine 版 tabline 支援，bufferline.nvim 會忽略；未設定時關閉）
+  scroll_wrap = true,
+  -- 截斷標記的位置（只有 lualine 版 tabline 支援）："edge"（buffer 區塊最左、最右，未設定時的預設）/
+  -- "center"（畫面正中央，jumplist 按鈕的外側）
+  trunc_marker_position = "center",
   name_formatter = function(buf)
     if buf.name:match("%.md") then
       return vim.fn.fnamemodify(buf.name, ":t:r")
