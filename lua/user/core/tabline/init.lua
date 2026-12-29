@@ -1,7 +1,9 @@
 -- lualine 版 tabline：取代 bufferline.nvim + tabline.nvim。
+-- 為什麼自己做：bufferline.nvim 已停止維護，且 buffer 多時修改狀態一變就整條重算（數十毫秒到數秒）；
+-- 這裡以快取與只處理畫面放得下的範圍改善。動機與效能對照見 README 的 Tabline 一節。
 -- 由 lua/plugins/ui.lua 的開關（use_bufferline = false）啟用；啟用時 bufferline 與 tabline.nvim 都不載入。
 -- 提供與 bufferline 同名的指令，按鍵設定不必修改。
--- 設計說明：docs/superpowers/specs/2026-12-29-lualine-tabline-design.md
+-- 設計說明與實測數據：docs/superpowers/specs/2026-12-29-lualine-tabline-design.md
 local M = {}
 
 local api, fn = vim.api, vim.fn

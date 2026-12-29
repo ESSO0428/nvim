@@ -16,6 +16,7 @@ date: 2025-08-16
   - [Supported Neovim Version](#supported-neovim-version)
   - [Installation](#installation)
   - [Optional: Reuse old LunarVim data paths](#optional-reuse-old-lunarvim-data-paths)
+  - [Tabline (lualine-based)](#tabline-lualine-based)
   - [Notes](#notes)
     - [Neovim binary installation on normal vs old servers](#neovim-binary-installation-on-normal-vs-old-servers)
     - [Tree-sitter / nvim-treesitter requirements](#tree-sitter--nvim-treesitter-requirements)
@@ -147,6 +148,50 @@ There is also a migration helper:
 make migrate-help
 make migrate-all
 ```
+
+## Tabline (lualine-based)
+
+The tabline (buffer list + tab pages) is a custom module in `lua/user/core/tabline/`, rendered through lualine's `tabline` section. It replaces `bufferline.nvim` + `tabline.nvim`.
+
+### Why
+
+- `bufferline.nvim` has had no commits since 2025-01.
+- With many buffers it got slow: every time a buffer flipped between modified and unmodified (`r`, `R`, undo/redo, completion), the whole tabline was rebuilt. With ~140 buffers this took tens of milliseconds to seconds, which was visible as stutter.
+- `tabline.nvim` re-created its highlight groups and re-encoded all tab data to JSON on **every** redraw.
+
+### What stays the same / what is new
+
+- Same look (icons, indicator, groups with pill labels, duplicate-name prefixes, diagnostics, side-panel offsets, tab names) and the same command names (`BufferLineCycleNext`, `BufferLineMoveNext`, `BufferLineGroupToggle`, `TablineTabRename`, …), so key mappings are unchanged.
+- Same session variables (`BufferlinePositions`, `BufferlinePinnedBuffers`, `Tabline_session_data`), so sessions work in both directions.
+- New: clickable truncation markers to scroll the list (optional wrap-around), a sticky label for the leftmost visible group, per-tab and session-persisted group collapse state, jumplist buttons (left / center / right), and a strikethrough for buffers whose file no longer exists.
+
+### Performance
+
+One measurement on the same machine: 138 buffers, 60 of them with diagnostics, current buffer a large Markdown file (the slowest case for reading other buffers' options). `master` here already includes an earlier fix to the `custom_filter` in `lua/user/builtin/bufferline.lua`. Numbers vary with machine load and NFS; see the design doc for the raw runs.
+
+| Operation | bufferline.nvim + tabline.nvim | lualine tabline | Speed-up |
+|---|---|---|---|
+| Regular redraw | 0.53–1.40 ms | 0.005 ms | ~110–270× |
+| Full rebuild | 64–110 ms | 0.8–2.1 ms | ~50–80× |
+| After a modified-state change | 64–110 ms | 3.8–11 ms | ~10–30× |
+| After diagnostics change | 46–57 ms | 1.6–3.3 ms | ~15–35× |
+
+The new worst case stays under one 60 fps frame (~16 ms); before the `custom_filter` fix, a modified-state change took about 2 s.
+
+Where the speed comes from:
+
+- **Cache everything that can be cached**: the whole tabline string, each buffer's segments (per state, modified flag and diagnostics), the tab area, group classification, duplicate-name prefixes and the diagnostics summary.
+- **Recompute only what changed**: each cache is tied to the events that invalidate it; a modified-state change only swaps the current buffer's segment.
+- **Render only what fits**: expand from the current buffer until the width is full (about 10 of 138 buffers), instead of building all buffers and truncating.
+- **Avoid expensive calls**: read other buffers' options with `getbufvar` (no buffer-context switch), check missing files with async `fs_stat`.
+
+### Switching and settings
+
+- Switch back to `bufferline.nvim` + `tabline.nvim`: set `use_bufferline = true` at the top of `lua/plugins/ui.lua` and restart.
+- Settings shared by both tablines:
+  - `lua/user/builtin/bufferline.lua`: icons, sizes, highlights, offsets, `custom_filter`, and options only used by the lualine tabline (`scroll_wrap`, `trunc_marker_position`, `jumplist_buttons`, `missing_files`, `missing_check_interval`).
+  - `lua/user/bufferline.lua`: group rules and group options (`groups_enabled`, `toggle_hidden_on_enter`, `sticky_label`, `collapse_per_tab`, `persist_collapsed`).
+- Design notes: `docs/superpowers/specs/2026-12-29-lualine-tabline-design.md`.
 
 ## Notes
 
