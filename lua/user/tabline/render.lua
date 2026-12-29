@@ -281,12 +281,14 @@ function M.buffers(available)
   for _, section in ipairs(sections) do
     local g = section.group
     local pill = groups.show_pill(g)
+    local pill_index
     if pill then
       items[#items + 1] = group_start(g, #section.bufs)
+      pill_index = #items
     end
     if not (pill and g.hidden) then
       for _, buf in ipairs(section.bufs) do
-        items[#items + 1] = { buf = buf, group_icon = g.icon }
+        items[#items + 1] = { buf = buf, group_icon = g.icon, pill_index = pill_index }
         if buf == current then
           cur = #items
         end
@@ -314,33 +316,54 @@ function M.buffers(available)
   end
 
   cur = cur or 1
-  local first, last = cur, cur
-  local used = resolve(cur).width
   -- 預留截斷標記的寬度（數字最多到三位數）
   local marker_room = 2 * (strwidth(M.options.left_trunc_marker) + 6)
 
   -- 從目前 buffer 往兩側展開，左右輪流，放滿就停
-  local grow_left = true
-  while first > 1 or last < n do
-    local progressed = false
-    for _ = 1, 2 do
-      if grow_left and first > 1 then
-        local w = resolve(first - 1).width + sep_width(first - 1)
-        local room = (first - 1 > 1 or last < n) and marker_room or 0
-        if used + w + room <= available then
-          first, used, progressed = first - 1, used + w, true
+  local function layout(room_total)
+    local first, last = cur, cur
+    local used = resolve(cur).width
+    local grow_left = true
+    while first > 1 or last < n do
+      local progressed = false
+      for _ = 1, 2 do
+        if grow_left and first > 1 then
+          local w = resolve(first - 1).width + sep_width(first - 1)
+          local room = (first - 1 > 1 or last < n) and marker_room or 0
+          if used + w + room <= room_total then
+            first, used, progressed = first - 1, used + w, true
+          end
+        elseif not grow_left and last < n then
+          local w = resolve(last + 1).width + sep_width(last)
+          local room = (first > 1 or last + 1 < n) and marker_room or 0
+          if used + w + room <= room_total then
+            last, used, progressed = last + 1, used + w, true
+          end
         end
-      elseif not grow_left and last < n then
-        local w = resolve(last + 1).width + sep_width(last)
-        local room = (first > 1 or last + 1 < n) and marker_room or 0
-        if used + w + room <= available then
-          last, used, progressed = last + 1, used + w, true
-        end
+        grow_left = not grow_left
       end
-      grow_left = not grow_left
+      if not progressed then
+        break
+      end
     end
-    if not progressed then
-      break
+    return first, last
+  end
+
+  local first, last = layout(available)
+
+  -- 固定標籤（groups.options.sticky_label）：最左邊看得到的那一組，標籤被捲出畫面時固定顯示在最左邊，
+  -- 隨時看得到是哪一組，也能直接點擊收合（目前所在組的標籤被捲走時，最左邊就是目前的組）
+  local sticky
+  if (groups.options or {}).sticky_label then
+    local pill_index = items[first].pill_index
+    if pill_index and pill_index < first then
+      sticky = items[pill_index]
+      first, last = layout(available - sticky.width)
+      -- 扣掉寬度後最左邊可能換成另一組
+      local again = items[first].pill_index
+      if again ~= pill_index then
+        sticky = (again and again < first) and items[again] or nil
+      end
     end
   end
 
@@ -356,9 +379,14 @@ function M.buffers(available)
   end
 
   local parts = {}
+  local width = 0
+  if sticky then
+    parts[#parts + 1] = sticky.str
+    width = sticky.width
+  end
   local left_marker, left_width = trunc_marker(M.options.left_trunc_marker, count_bufs(1, first - 1))
   parts[#parts + 1] = left_marker
-  local width = left_width
+  width = width + left_width
   for i = first, last do
     local it = resolve(i)
     parts[#parts + 1] = it.str

@@ -185,6 +185,9 @@ Nvim.builtin.bufferline.options.groups = {
     -- 用 :b、Telescope 等方式開啟收合組裡的 buffer 時，是否自動展開那一組
     -- （lualine 版 tabline 未設定時預設 true；bufferline.nvim 未設定時預設 false）
     toggle_hidden_on_enter = false,
+    -- 最左邊看得到的那一組，標籤被捲出畫面時固定顯示在最左邊
+    -- （只有 lualine 版 tabline 支援，未設定時關閉）
+    sticky_label = true,
   },
   items = group_items,
 }
