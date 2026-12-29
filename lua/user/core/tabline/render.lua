@@ -147,7 +147,8 @@ local function update_duplicates(order)
     else
       local parts = {}
       for _, buf in ipairs(bufs) do
-        parts[buf] = vim.split(fn.fnamemodify(entries[buf].path, ":h"), "/", { plain = true })
+        -- Windows 的路徑可能用 \，兩種分隔都切
+        parts[buf] = vim.split(fn.fnamemodify(entries[buf].path, ":h"), "[/\\]")
       end
       for _, buf in ipairs(bufs) do
         local mine = parts[buf]
