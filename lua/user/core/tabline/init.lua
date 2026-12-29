@@ -483,7 +483,23 @@ end
 
 function M.setup()
   M.active = true
-  vim.o.showtabline = 2
+  -- 與 bufferline.nvim（event = "User FileOpened"）相同：開第一個真正的檔案之前不顯示 tabline，
+  -- 剛開 nvim 時不會出現只有 [No Name] 的 tabline（showtabline = 1：只有一個分頁時不顯示）。
+  -- FileOpened 由 user/core/autocmds.lua 觸發一次後刪掉 _file_opened 群組；群組不在表示已經開過檔案
+  -- （例如 `nvim file`：開檔比 lualine 載入早）。lualine.setup 會把 showtabline 設成 2，這裡在它之後覆蓋。
+  local file_opened = not pcall(api.nvim_get_autocmds, { group = "_file_opened" })
+  if file_opened then
+    vim.o.showtabline = 2
+  else
+    vim.o.showtabline = 1
+    api.nvim_create_autocmd("User", {
+      pattern = "FileOpened",
+      once = true,
+      callback = function()
+        vim.o.showtabline = 2
+      end,
+    })
+  end
   -- 原本在 tabline.nvim 的設定裡：session 要存分頁與全域變數（buffer 順序、分頁名稱都在 vim.g）
   vim.opt.sessionoptions:append({ "tabpages", "globals" })
   vim.opt.guioptions:remove("e")
