@@ -8,6 +8,7 @@ local api, fn = vim.api, vim.fn
 local state = require("user.core.tabline.state")
 local highlights = require("user.core.tabline.highlights")
 local diagnostics = require("user.core.tabline.diagnostics")
+local missing = require("user.core.tabline.missing")
 
 -- 圖示、尺寸、滑鼠指令一律讀 Nvim.builtin.bufferline.options（lua/user/builtin/bufferline.lua），
 -- 與 bufferline.nvim 共用同一份設定；這裡的值只在該設定缺少時使用
@@ -216,7 +217,9 @@ local STATE_HL = {
 local function render_entry(buf, st, modified, group_icon)
   local e = entry(buf)
   local diag = diagnostics.get(buf)
-  local key = st .. (modified and "+" or "-") .. (group_icon or "") .. (diag and (diag.level .. diag.text) or "")
+  local gone = missing.is_missing(buf)
+  local key = st .. (modified and "+" or "-") .. (gone and "!" or "") .. (group_icon or "")
+    .. (diag and (diag.level .. diag.text) or "")
   local cached = e.cache[key]
   if cached then
     return cached.str, cached.width
@@ -227,6 +230,10 @@ local function render_entry(buf, st, modified, group_icon)
   -- 有診斷時名稱（與組的圖示）改用最嚴重等級的顏色，數量用該等級的 Diagnostic 顏色（與 bufferline 相同）
   local level = diag and diagnostics.HL_LEVEL[diag.level] or nil
   local name_hl = (level and diag.level ~= "other") and ("BufferLine" .. level .. st) or buffer_hl
+  -- 檔案不存在：名稱用刪除線（優先於診斷的顏色）
+  if gone then
+    name_hl = "BufferLineMissing" .. st
+  end
   local name = truncate_name(e.name, o.max_name_length):gsub("%%", "%%%%")
   local prefix = e.prefix:gsub("%%", "%%%%")
   local suffix = modified and o.modified_icon or o.close_icon

@@ -12,6 +12,7 @@ local highlights = require("user.core.tabline.highlights")
 local groups = require("user.core.tabline.groups")
 local offsets = require("user.core.tabline.offsets")
 local jumplist = require("user.core.tabline.jumplist")
+local missing = require("user.core.tabline.missing")
 
 M.active = false
 
@@ -397,6 +398,31 @@ local function create_autocmds()
     tabs.invalidate()
     refresh()
   end)
+  -- 檔案不存在：非同步檢查，結果改變時才重畫
+  local function on_missing_change()
+    refresh()
+  end
+  au("BufNewFile", function(args)
+    missing.mark_new(args.buf)
+  end)
+  au("BufWritePost", function(args)
+    missing.mark_written(args.buf, on_missing_change)
+  end)
+  au("BufEnter", function(args)
+    missing.check(args.buf, on_missing_change)
+  end)
+  au("FocusGained", function()
+    missing.check_all(state.get(), on_missing_change)
+  end)
+  au("BufWipeout", function(args)
+    missing.forget(args.buf)
+  end)
+  missing.start_timer(state.get, on_missing_change)
+  -- 啟動時（含 session 還原的 buffer）檢查一次
+  vim.schedule(function()
+    missing.check_all(state.get(), on_missing_change)
+  end)
+
   -- 診斷數量：只在診斷改變時重算（insert 模式中依 update_in_insert 延後到離開 insert）
   au("DiagnosticChanged", function()
     require("user.core.tabline.diagnostics").mark_dirty()

@@ -39,16 +39,42 @@ end
 -- 已建立過的 devicon highlight（ColorScheme 後清空重建）
 local devicon_hls = {}
 
+-- 圖示的底色跟著所屬 buffer 的狀態（與 bufferline 相同），例如目前 buffer 有底色時圖示也要有
+local STATE_BUFFER_HL = { Selected = "BufferLineBufferSelected", Visible = "BufferLineBufferVisible", [""] = "BufferLineBackground" }
+
 ---@param icon_hl string devicons 的 highlight，例如 DevIconPy
 ---@param state string "Selected" | "Visible" | ""
 ---@return string
 function M.devicon(icon_hl, state)
   local name = "BufferLine" .. icon_hl .. state
   if not devicon_hls[name] then
-    set(name, { fg = hex(get(icon_hl, "fg")) })
+    api.nvim_set_hl(0, name, { fg = hex(get(icon_hl, "fg")), bg = hex(get(STATE_BUFFER_HL[state], "bg")) })
     devicon_hls[name] = true
   end
   return name
+end
+
+-- Nvim.builtin.bufferline.highlights 的 key（bufferline 的命名）轉成 highlight 名稱：
+-- buffer_selected -> BufferLineBufferSelected、error_diagnostic_selected -> BufferLineErrorDiagnosticSelected
+local function group_name(key)
+  return "BufferLine" .. key:gsub("^%l", string.upper):gsub("_(%l)", string.upper)
+end
+
+--- 套用 Nvim.builtin.bufferline.highlights（與 bufferline.nvim 共用的覆寫設定），與目前的值合併
+local function apply_user_overrides()
+  local overrides = vim.tbl_get(Nvim or {}, "builtin", "bufferline", "highlights")
+  if type(overrides) ~= "table" then
+    return
+  end
+  for key, spec in pairs(overrides) do
+    if type(spec) == "table" then
+      local name = group_name(key)
+      local current = api.nvim_get_hl(0, { name = name, link = false })
+      local merged = vim.tbl_extend("force", current, spec)
+      merged.default = nil
+      api.nvim_set_hl(0, name, merged)
+    end
+  end
 end
 
 function M.setup()
@@ -124,6 +150,20 @@ function M.setup()
   set("tabline_c_to_b", { fg = hex(c_bg), bg = hex(b_bg) })
   set("tabline_a_to_c", { fg = hex(a_bg), bg = hex(c_bg) })
   set("tabline_c_to_a", { fg = hex(c_bg), bg = hex(a_bg) })
+
+  -- 最後套用使用者的覆寫（lua/user/builtin/bufferline.lua 的 Nvim.builtin.bufferline.highlights）
+  apply_user_overrides()
+
+  -- 檔案不存在：刪除線 + 錯誤色；目前 buffer 的底色跟著 BufferLineBufferSelected（在覆寫之後才知道）
+  local missing_fg = hex(get("DiagnosticError", "fg") or get("Error", "fg"))
+  set("BufferLineMissing", { fg = missing_fg, strikethrough = true })
+  set("BufferLineMissingVisible", { fg = missing_fg, strikethrough = true })
+  set("BufferLineMissingSelected", {
+    fg = missing_fg,
+    bg = hex(get("BufferLineBufferSelected", "bg")),
+    strikethrough = true,
+    bold = true,
+  })
 end
 
 return M
