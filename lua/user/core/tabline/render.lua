@@ -336,13 +336,16 @@ end
 local PILL_LEFT = "\u{e0b6}█"
 local PILL_RIGHT = "█\u{e0b4}"
 
--- 分組標籤：" 名稱 "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
-local function group_start(g, count)
+-- 分組標籤：" 名稱 "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白。
+-- active：目前 buffer 藏在這個收合的組裡，標籤改用選中的顏色
+local function group_start(g, count, active)
   local collapsed = require("user.core.tabline.groups").is_collapsed(g)
   local label = g.display_name .. (collapsed and ("(" .. count .. ")") or "")
+  local suffix = active and "Selected" or ""
+  local sep_hl = hl("BufferLineGroupSeparator" .. suffix)
   local str = hl("BufferLineFill") .. " " .. "%" .. g.index .. "@v:lua.UserTabline.group@"
-    .. hl("BufferLineGroupSeparator") .. PILL_LEFT .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
-    .. hl("BufferLineGroupSeparator") .. PILL_RIGHT .. "%X" .. hl("BufferLineFill") .. " "
+    .. sep_hl .. PILL_LEFT .. hl("BufferLineGroupLabel" .. suffix) .. label:gsub("%%", "%%%%")
+    .. sep_hl .. PILL_RIGHT .. "%X" .. hl("BufferLineFill") .. " "
   return { str = str, width = strwidth(label) + strwidth(PILL_LEFT) + strwidth(PILL_RIGHT) + 2, key = "group:" .. g.id }
 end
 
@@ -384,11 +387,18 @@ function M.buffers(available, extras)
     local g = section.group
     local pill = groups.show_pill(g)
     local pill_index
+    local collapsed = pill and groups.is_collapsed(g)
+    -- 目前 buffer 在收合的組裡：以該組標籤為中心（畫面仍跟著目前 buffer 移動），標籤改用選中的顏色
+    local holds_current = collapsed and not cur and vim.tbl_contains(section.bufs, current)
     if pill then
-      items[#items + 1] = group_start(g, #section.bufs)
+      items[#items + 1] = group_start(g, #section.bufs, holds_current)
       pill_index = #items
     end
-    if not (pill and groups.is_collapsed(g)) then
+    if collapsed then
+      if holds_current then
+        cur = pill_index
+      end
+    else
       for _, buf in ipairs(section.bufs) do
         items[#items + 1] = { buf = buf, key = buf, group_icon = g.icon, pill_index = pill_index }
         if buf == current then

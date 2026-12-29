@@ -154,6 +154,11 @@ function M.setup()
   -- 最後套用使用者的覆寫（lua/user/builtin/bufferline.lua 的 Nvim.builtin.bufferline.highlights）
   apply_user_overrides()
 
+  -- 收合的組裡有目前 buffer：標籤用目前 buffer 指示條的顏色（在覆寫之後才知道），文字用編輯區底色（背景透明時沿用預設前景色）
+  local active = get("BufferLineIndicatorSelected", "fg") or normal_fg
+  set("BufferLineGroupSeparatorSelected", { fg = hex(active) })
+  set("BufferLineGroupLabelSelected", { fg = hex(get("Normal", "bg")), bg = hex(active), bold = true })
+
   -- 檔案不存在：刪除線 + 錯誤色；目前 buffer 的底色跟著 BufferLineBufferSelected（在覆寫之後才知道）
   local missing_fg = hex(get("DiagnosticError", "fg") or get("Error", "fg"))
   set("BufferLineMissing", { fg = missing_fg, strikethrough = true })
