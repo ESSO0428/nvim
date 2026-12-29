@@ -252,6 +252,9 @@ Nvim.builtin.bufferline.options = vim.tbl_deep_extend("force", {
   -- 截斷標記的位置（只有 lualine 版 tabline 支援）："edge"（buffer 區塊最左、最右，未設定時的預設）/
   -- "center"（畫面正中央，jumplist 按鈕的外側）
   trunc_marker_position = "center",
+  -- 釘選的 buffer 固定在 buffer 區塊最左邊，不隨捲動、切換 buffer 移動；放不下時才回到一般排列
+  -- （只有 lualine 版 tabline 支援，bufferline.nvim 會忽略；未設定時關閉）
+  pinned_fixed = true,
   name_formatter = function(buf)
     if buf.name:match("%.md") then
       return vim.fn.fnamemodify(buf.name, ":t:r")

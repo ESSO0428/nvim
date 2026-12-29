@@ -189,8 +189,8 @@ Where the speed comes from:
 
 - Switch back to `bufferline.nvim` + `tabline.nvim`: set `use_bufferline = true` at the top of `lua/plugins/ui.lua` and restart.
 - Settings shared by both tablines:
-  - `lua/user/builtin/bufferline.lua`: icons, sizes, highlights, offsets, `custom_filter`, and options only used by the lualine tabline (`scroll_wrap`, `trunc_marker_position`, `jumplist_buttons`, `missing_files`, `missing_check_interval`).
-  - `lua/user/bufferline.lua`: group rules and group options (`groups_enabled`, `toggle_hidden_on_enter`, `sticky_label`, `collapse_per_tab`, `persist_collapsed`).
+  - `lua/user/builtin/bufferline.lua`: icons, sizes, highlights, offsets, `custom_filter`, and options only used by the lualine tabline (`scroll_wrap`, `trunc_marker_position`, `pinned_fixed`, `jumplist_buttons`, `missing_files`, `missing_check_interval`).
+  - `lua/user/bufferline.lua`: group rules and group options (`groups_enabled`, `toggle_hidden_on_enter`, `sticky_label`, `collapse_per_tab`, `persist_collapsed`, `pin_per_tab`).
 - Design notes: `docs/superpowers/specs/2026-12-29-lualine-tabline-design.md`.
 
 ## Notes

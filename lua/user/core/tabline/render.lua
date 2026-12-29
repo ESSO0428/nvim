@@ -48,6 +48,9 @@ function M.load_options()
     left_mouse_command = pick("left_mouse_command"),
     -- 點截斷標記捲到盡頭時接回另一端（只有 lualine 版 tabline 支援，未設定時關閉）
     scroll_wrap = o.scroll_wrap == true,
+    -- 釘選的 buffer 固定在 buffer 區塊最左邊，不隨捲動、切換 buffer 移動；放不下時才回到一般排列
+    -- （只有 lualine 版 tabline 支援，未設定時關閉）
+    pinned_fixed = o.pinned_fixed == true,
     -- 截斷標記的位置："edge"（buffer 區塊最左、最右，預設）/ "center"（畫面正中央，jumplist 按鈕的外側）
     trunc_marker_position = o.trunc_marker_position == "center" and "center" or "edge",
   }
@@ -400,7 +403,7 @@ function M.buffers(available, extras)
       end
     else
       for _, buf in ipairs(section.bufs) do
-        items[#items + 1] = { buf = buf, key = buf, group_icon = g.icon, pill_index = pill_index }
+        items[#items + 1] = { buf = buf, key = buf, group_icon = g.icon, pill_index = pill_index, pinned = g.id == "pinned" }
         if buf == current then
           cur = #items
         end
@@ -427,11 +430,57 @@ function M.buffers(available, extras)
     return (items[i].buf and items[i + 1] and items[i + 1].buf) and 1 or 0
   end
 
-  cur = cur or 1
   -- 兩側截斷標記一直顯示、寬度固定
   local marker_left_w = marker_width(M.options.left_trunc_marker)
   local marker_right_w = marker_width(M.options.right_trunc_marker)
   local markers_center = M.options.trunc_marker_position == "center"
+
+  -- 固定釘選（pinned_fixed）：釘選組永遠排在最前面，把開頭連續的釘選 buffer 移出捲動範圍，
+  -- 併到左側區塊（jumplist 左側按鈕之後、左截斷標記之前）
+  if M.options.pinned_fixed and n > 0 and items[1].pinned then
+    local k = 0
+    while items[k + 1] and items[k + 1].pinned do
+      k = k + 1
+    end
+    if k < n then
+      local parts, width = {}, 0
+      for i = 1, k do
+        local it = resolve(i)
+        parts[#parts + 1] = it.str
+        width = width + it.width
+      end
+      -- 固定區與後面的 buffer 之間一律放一條分隔線
+      for i = 1, k do
+        local it = items[i]
+        if i < k then
+          parts[i] = parts[i] .. hl("BufferLineSeparator") .. (it.focused and M.options.separator.focused or M.options.separator.unfocused)
+        else
+          parts[i] = parts[i] .. hl("BufferLineSeparator") .. M.options.separator.unfocused
+        end
+        width = width + 1
+      end
+      -- 放不下才回到一般排列：固定區之外至少要放得下目前 buffer（目前 buffer 被釘選時看第一個未釘選的項目）
+      local anchor = (cur and cur > k) and cur or k + 1
+      local reserved = resolve(anchor).width + (extras.left and extras.left.width or 0)
+        + (extras.right and extras.right.width or 0) + (extras.center and extras.center.width or 0)
+        + marker_left_w + marker_right_w
+      if width + reserved <= available then
+        local rest = {}
+        for i = k + 1, n do
+          local it = items[i]
+          it.pill_index = it.pill_index and it.pill_index - k
+          rest[#rest + 1] = it
+        end
+        items, n = rest, #rest
+        cur = (cur and cur > k) and cur - k or nil
+        extras = vim.tbl_extend("force", {}, extras)
+        local left = extras.left or { str = "", width = 0 }
+        extras.left = { str = left.str .. table.concat(parts), width = left.width + width }
+      end
+    end
+  end
+
+  cur = cur or 1
 
   -- 中央那一組：jumplist 按鈕（若放中央），trunc_marker_position = "center" 時外側再加兩個截斷標記
   local center

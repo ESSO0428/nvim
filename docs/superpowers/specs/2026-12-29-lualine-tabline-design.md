@@ -29,8 +29,10 @@
 | 最左邊那一組的標籤被捲出畫面時固定在最左邊 | `sticky_label`（false） | 同上 |
 | 每個分頁各自的收合狀態（`t:tabline_data.collapsed_groups`） | `collapse_per_tab`（false） | 同上 |
 | 收合狀態存進 session | `persist_collapsed`（false） | 同上 |
+| 每個分頁各自的釘選（`t:tabline_data.pinned`，跟著 session 保存） | `pin_per_tab`（false） | 同上 |
 | 點截斷標記捲動；捲到盡頭時接回另一端 | `scroll_wrap`（false） | `lua/user/builtin/bufferline.lua` 的 options |
 | 截斷標記的位置：兩端或畫面中央（jumplist 按鈕外側） | `trunc_marker_position`（"edge"） | 同上 |
+| 釘選固定在 buffer 區塊最左邊，不隨捲動移動；放不下時回到一般排列 | `pinned_fixed`（false） | 同上 |
 | jumplist 按鈕：左／中／右 | `jumplist_buttons`（不顯示） | `Nvim.builtin.bufferline` |
 | 檔案不存在的 buffer 加刪除線 | `missing_files`（true）、`missing_check_interval`（30 秒） | 同上 |
 | `Nvim.builtin.bufferline.highlights` 覆寫（與 bufferline 共用） | — | 同上 |
