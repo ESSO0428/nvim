@@ -247,7 +247,8 @@ end
 
 -- 分組標籤：" █名稱█ "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
 local function group_start(g, count)
-  local label = g.display_name .. (g.hidden and ("(" .. count .. ")") or "")
+  local collapsed = require("user.tabline.groups").is_collapsed(g)
+  local label = g.display_name .. (collapsed and ("(" .. count .. ")") or "")
   local str = hl("BufferLineFill") .. " " .. "%" .. g.index .. "@v:lua.UserTabline.group@"
     .. hl("BufferLineGroupSeparator") .. "█" .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
     .. hl("BufferLineGroupSeparator") .. "█" .. "%X" .. hl("BufferLineFill") .. " "
@@ -286,7 +287,7 @@ function M.buffers(available)
       items[#items + 1] = group_start(g, #section.bufs)
       pill_index = #items
     end
-    if not (pill and g.hidden) then
+    if not (pill and groups.is_collapsed(g)) then
       for _, buf in ipairs(section.bufs) do
         items[#items + 1] = { buf = buf, group_icon = g.icon, pill_index = pill_index }
         if buf == current then

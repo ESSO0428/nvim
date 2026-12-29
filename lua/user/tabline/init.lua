@@ -271,7 +271,14 @@ local function create_autocmds()
   end)
 
   -- 分頁改變
-  au({ "TabNew", "TabClosed" }, function()
+  au({ "TabNew", "TabClosed" }, function(args)
+    if args.event == "TabClosed" then
+      for _, tab in ipairs(groups.cached_tabs()) do
+        if not api.nvim_tabpage_is_valid(tab) then
+          groups.forget_tab(tab)
+        end
+      end
+    end
     tabs.invalidate()
     tabs.store_session_data()
     refresh()
@@ -291,6 +298,7 @@ local function create_autocmds()
     groups.restore_pinned()
     groups.invalidate()
     tabs.restore_session_data()
+    groups.restore_collapsed()
     render.invalidate_all()
     refresh()
   end)
@@ -337,6 +345,7 @@ function M.setup()
   state.restore_positions()
   groups.restore_pinned()
   tabs.restore_session_data()
+  groups.restore_collapsed()
   create_commands()
   create_autocmds()
 end

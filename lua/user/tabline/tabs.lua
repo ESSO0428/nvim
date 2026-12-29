@@ -30,6 +30,12 @@ local function ensure_data(tabnr)
   return data
 end
 
+--- 分頁資料（t:tabline_data），沒有就建立預設名稱
+M.data = ensure_data
+
+--- 分頁資料要不要帶分組收合狀態（collapsed_groups）存進 session，由 groups.lua 依 persist_collapsed 設定
+M.persist_collapsed = false
+
 local cached = nil -- { str, width }
 
 function M.invalidate()
@@ -45,7 +51,12 @@ function M.store_session_data()
   end
   local data = {}
   for i = 1, fn.tabpagenr("$") do
-    data[i] = ensure_data(i)
+    local d = ensure_data(i)
+    if not M.persist_collapsed and d.collapsed_groups ~= nil then
+      d = vim.deepcopy(d)
+      d.collapsed_groups = nil
+    end
+    data[i] = d
   end
   vim.g.Tabline_session_data = fn.json_encode(data)
 end

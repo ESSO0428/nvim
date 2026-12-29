@@ -22,7 +22,7 @@ local PINNED_KEY = "BufferlinePinnedBuffers"
 ---@field index integer 排序後的編號（點擊標籤用，不會重複）
 ---@field matcher fun(buf: table): boolean?
 ---@field icon string?
----@field hidden boolean
+---@field hidden boolean 設定裡的預設收合狀態
 ---@field auto_close boolean?
 ---@field pill boolean 是否顯示標籤
 
@@ -34,6 +34,12 @@ local by_id = {}
 local group_of_cache = {}
 ---@type table<integer, boolean> 釘選的 buffer
 local pinned = {}
+
+local COLLAPSED_KEY = "BufferlineCollapsedGroups"
+---@type table<string, boolean>? 全部分頁共用的收合狀態（group id -> 是否收合）
+local shared_collapsed = nil
+---@type table<integer, table<string, boolean>> 每個分頁的收合狀態快取（tabpage handle -> set）
+local tab_collapsed_cache = {}
 
 M.enabled = true
 
@@ -50,6 +56,8 @@ function M.load()
   local items = conf.items or {}
 
   groups, by_id, group_of_cache = {}, {}, {}
+  shared_collapsed, tab_collapsed_cache = nil, {}
+  require("user.tabline.tabs").persist_collapsed = M.options.persist_collapsed == true
 
   local has_pinned = vim.iter(items):any(function(item)
     return item.id == PINNED_ID or item.name == PINNED_ID
@@ -193,7 +201,121 @@ end
 ---@return boolean
 function M.is_hidden(buf)
   local g = by_id[M.group_of(buf)]
-  return g ~= nil and M.show_pill(g) and g.hidden
+  return g ~= nil and M.show_pill(g) and M.is_collapsed(g)
+end
+
+---------------------------------------------------------------------------
+-- 收合狀態
+--   collapse_per_tab = true：每個分頁各自一份，存在 t:tabline_data.collapsed_groups（新分頁用設定的預設值）
+--   collapse_per_tab = false：全部分頁共用
+--   persist_collapsed = true：存進 session（每個分頁一份時跟著 Tabline_session_data，
+--     共用時存在 vim.g.BufferlineCollapsedGroups）
+---------------------------------------------------------------------------
+
+local function per_tab()
+  return M.options.collapse_per_tab == true
+end
+
+local function persist()
+  return M.options.persist_collapsed == true
+end
+
+local function defaults()
+  local set = {}
+  for _, g in ipairs(groups) do
+    if g.hidden then
+      set[g.id] = true
+    end
+  end
+  return set
+end
+
+local function to_list(set)
+  local list = {}
+  for id, v in pairs(set) do
+    if v then
+      list[#list + 1] = id
+    end
+  end
+  table.sort(list)
+  return list
+end
+
+local function from_list(list)
+  local set = {}
+  for _, id in ipairs(type(list) == "table" and list or {}) do
+    set[id] = true
+  end
+  return set
+end
+
+---@return table<string, boolean>
+local function collapsed_set()
+  if not per_tab() then
+    shared_collapsed = shared_collapsed or defaults()
+    return shared_collapsed
+  end
+  local tab = api.nvim_get_current_tabpage()
+  local set = tab_collapsed_cache[tab]
+  if not set then
+    local data = require("user.tabline.tabs").data(fn.tabpagenr())
+    set = data.collapsed_groups ~= nil and from_list(data.collapsed_groups) or defaults()
+    tab_collapsed_cache[tab] = set
+  end
+  return set
+end
+
+---@param g TablineGroup
+---@return boolean
+function M.is_collapsed(g)
+  return collapsed_set()[g.id] == true
+end
+
+---@param g TablineGroup
+---@param value boolean
+function M.set_collapsed(g, value)
+  local set = collapsed_set()
+  if (set[g.id] == true) == value then
+    return
+  end
+  set[g.id] = value or nil
+  local tabs = require("user.tabline.tabs")
+  if per_tab() then
+    local tabnr = fn.tabpagenr()
+    local data = tabs.data(tabnr)
+    data.collapsed_groups = to_list(set)
+    fn.settabvar(tabnr, "tabline_data", data)
+    if persist() then
+      tabs.store_session_data()
+    end
+  elseif persist() then
+    vim.g[COLLAPSED_KEY] = vim.json.encode(to_list(set))
+  end
+end
+
+--- session 載入後（分頁資料已由 tabs.restore_session_data 還原）重新讀取收合狀態
+function M.restore_collapsed()
+  tab_collapsed_cache = {}
+  shared_collapsed = nil
+  if not per_tab() and persist() then
+    local str = vim.g[COLLAPSED_KEY]
+    if type(str) == "string" and str ~= "" then
+      local ok, list = pcall(vim.json.decode, str)
+      if ok then
+        shared_collapsed = from_list(list)
+      end
+    end
+  end
+end
+
+--- 分頁關閉後清掉它的快取
+function M.forget_tab(tab)
+  tab_collapsed_cache[tab] = nil
+end
+
+---@return integer[] 有快取的 tabpage handle
+function M.cached_tabs()
+  return vim.tbl_keys(tab_collapsed_cache)
 end
 
 ---------------------------------------------------------------------------
@@ -213,7 +335,7 @@ end
 function M.toggle_hidden(name)
   local g = by_name(name)
   if g then
-    g.hidden = not g.hidden
+    M.set_collapsed(g, not M.is_collapsed(g))
   end
 end
 
@@ -222,7 +344,7 @@ end
 function M.toggle_hidden_by_index(index)
   local g = groups[index]
   if g then
-    g.hidden = not g.hidden
+    M.set_collapsed(g, not M.is_collapsed(g))
   end
 end
 
@@ -239,12 +361,14 @@ function M.on_enter(buf)
   end
   local changed = false
   -- 未設定時預設自動展開
-  if M.options.toggle_hidden_on_enter ~= false and current.hidden then
-    current.hidden, changed = false, true
+  if M.options.toggle_hidden_on_enter ~= false and M.is_collapsed(current) then
+    M.set_collapsed(current, false)
+    changed = true
   end
   for _, g in ipairs(groups) do
-    if g.auto_close and g.id ~= current.id and not g.hidden then
-      g.hidden, changed = true, true
+    if g.auto_close and g.id ~= current.id and not M.is_collapsed(g) then
+      M.set_collapsed(g, true)
+      changed = true
     end
   end
   return changed

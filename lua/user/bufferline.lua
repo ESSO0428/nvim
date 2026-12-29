@@ -188,6 +188,11 @@ Nvim.builtin.bufferline.options.groups = {
     -- 最左邊看得到的那一組，標籤被捲出畫面時固定顯示在最左邊
     -- （只有 lualine 版 tabline 支援，未設定時關閉）
     sticky_label = true,
+    -- 每個分頁各自記錄哪些組收合（存在 t:tabline_data.collapsed_groups；新分頁用預設值）
+    -- （只有 lualine 版 tabline 支援，未設定時關閉：所有分頁共用）
+    collapse_per_tab = true,
+    -- 收合狀態存進 session（只有 lualine 版 tabline 支援，未設定時關閉）
+    persist_collapsed = true,
   },
   items = group_items,
 }
