@@ -5,8 +5,9 @@
 local M = {}
 
 local api, fn = vim.api, vim.fn
-local state = require("user.tabline.state")
-local highlights = require("user.tabline.highlights")
+local state = require("user.core.tabline.state")
+local highlights = require("user.core.tabline.highlights")
+local diagnostics = require("user.core.tabline.diagnostics")
 
 -- 圖示、尺寸、滑鼠指令一律讀 Nvim.builtin.bufferline.options（lua/user/builtin/bufferline.lua），
 -- 與 bufferline.nvim 共用同一份設定；這裡的值只在該設定缺少時使用
@@ -214,7 +215,8 @@ local STATE_HL = {
 ---@return string str, integer width
 local function render_entry(buf, st, modified, group_icon)
   local e = entry(buf)
-  local key = st .. (modified and "+" or "-") .. (group_icon or "")
+  local diag = diagnostics.get(buf)
+  local key = st .. (modified and "+" or "-") .. (group_icon or "") .. (diag and (diag.level .. diag.text) or "")
   local cached = e.cache[key]
   if cached then
     return cached.str, cached.width
@@ -222,6 +224,9 @@ local function render_entry(buf, st, modified, group_icon)
 
   local o = M.options
   local buffer_hl = STATE_HL[st].buffer
+  -- 有診斷時名稱（與組的圖示）改用最嚴重等級的顏色，數量用該等級的 Diagnostic 顏色（與 bufferline 相同）
+  local level = diag and diagnostics.HL_LEVEL[diag.level] or nil
+  local name_hl = (level and diag.level ~= "other") and ("BufferLine" .. level .. st) or buffer_hl
   local name = truncate_name(e.name, o.max_name_length):gsub("%%", "%%%%")
   local prefix = e.prefix:gsub("%%", "%%%%")
   local suffix = modified and o.modified_icon or o.close_icon
@@ -244,13 +249,19 @@ local function render_entry(buf, st, modified, group_icon)
     extra = extra + 1
   end
   if group_icon and group_icon ~= "" then
-    parts[#parts + 1] = hl(buffer_hl) .. group_icon .. " "
+    parts[#parts + 1] = hl(name_hl) .. group_icon .. " "
     extra = extra + strwidth(group_icon) + 1
   end
   if prefix ~= "" then
     parts[#parts + 1] = hl("BufferLineDuplicate" .. st) .. prefix
   end
-  parts[#parts + 1] = hl(buffer_hl) .. name .. " " .. space
+  parts[#parts + 1] = hl(name_hl) .. name .. hl(buffer_hl) .. " "
+  if diag and diag.text ~= "" then
+    local diag_hl = diag.level == "other" and ("BufferLineDiagnostic" .. st) or ("BufferLine" .. level .. "Diagnostic" .. st)
+    parts[#parts + 1] = hl(diag_hl) .. diag.text:gsub("%%", "%%%%") .. hl(buffer_hl) .. " "
+    extra = extra + strwidth(diag.text) + 1
+  end
+  parts[#parts + 1] = space
   if modified then
     parts[#parts + 1] = hl("BufferLineModified" .. st) .. o.modified_icon .. " "
   else
@@ -319,7 +330,7 @@ local PILL_RIGHT = "█\u{e0b4}"
 
 -- 分組標籤：" 名稱 "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
 local function group_start(g, count)
-  local collapsed = require("user.tabline.groups").is_collapsed(g)
+  local collapsed = require("user.core.tabline.groups").is_collapsed(g)
   local label = g.display_name .. (collapsed and ("(" .. count .. ")") or "")
   local str = hl("BufferLineFill") .. " " .. "%" .. g.index .. "@v:lua.UserTabline.group@"
     .. hl("BufferLineGroupSeparator") .. PILL_LEFT .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
@@ -343,8 +354,8 @@ end
 ---@return string str, integer width 實際使用的寬度
 function M.buffers(available, extras)
   extras = extras or {}
-  local groups = require("user.tabline.groups")
-  local order = state.get()
+  local groups = require("user.core.tabline.groups")
+  local order = state.visible()
   if #order == 0 then
     return hl("BufferLineFill"), 0
   end

@@ -43,7 +43,7 @@
 ## 架構
 
 ```
-lua/user/tabline/
+lua/user/core/tabline/
   init.lua      setup：建立 highlight、autocmd、指令，接上 lualine
   state.lua     buffer 順序（含釘選、排序、移動）、session 讀寫
   groups.lua    分類（沿用 user/bufferline.lua 的規則與快取）、收合、關閉整組

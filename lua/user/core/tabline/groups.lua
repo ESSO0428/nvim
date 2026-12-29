@@ -57,7 +57,7 @@ function M.load()
 
   groups, by_id, group_of_cache = {}, {}, {}
   shared_collapsed, tab_collapsed_cache = nil, {}
-  require("user.tabline.tabs").persist_collapsed = M.options.persist_collapsed == true
+  require("user.core.tabline.tabs").persist_collapsed = M.options.persist_collapsed == true
 
   local has_pinned = vim.iter(items):any(function(item)
     return item.id == PINNED_ID or item.name == PINNED_ID
@@ -258,7 +258,7 @@ local function collapsed_set()
   local tab = api.nvim_get_current_tabpage()
   local set = tab_collapsed_cache[tab]
   if not set then
-    local data = require("user.tabline.tabs").data(fn.tabpagenr())
+    local data = require("user.core.tabline.tabs").data(fn.tabpagenr())
     set = data.collapsed_groups ~= nil and from_list(data.collapsed_groups) or defaults()
     tab_collapsed_cache[tab] = set
   end
@@ -279,7 +279,7 @@ function M.set_collapsed(g, value)
     return
   end
   set[g.id] = value or nil
-  local tabs = require("user.tabline.tabs")
+  local tabs = require("user.core.tabline.tabs")
   if per_tab() then
     local tabnr = fn.tabpagenr()
     local data = tabs.data(tabnr)

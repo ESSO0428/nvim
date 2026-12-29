@@ -81,6 +81,27 @@ function M.setup()
   set("BufferLineDuplicateVisible", { fg = duplicate_fg, italic = true })
   set("BufferLineDuplicateSelected", { fg = duplicate_fg, italic = true })
 
+  -- 診斷：名稱用等級顏色（目前 buffer 粗斜體），數量用暗 25% 的顏色（與 bufferline 的 derive_colors 相同）
+  local diag_colors = {
+    Error = get("DiagnosticError", "fg") or get("DiagnosticError", "sp") or get("Error", "fg"),
+    Warning = get("DiagnosticWarn", "fg") or get("DiagnosticWarn", "sp") or get("WarningMsg", "fg"),
+    Info = get("DiagnosticInfo", "fg") or get("DiagnosticInfo", "sp") or normal_fg,
+    Hint = get("DiagnosticHint", "fg") or get("DiagnosticHint", "sp") or get("Directory", "fg"),
+  }
+  local dim_comment = shade(comment_fg, -25)
+  for level, color in pairs(diag_colors) do
+    local dim = shade(color, -25)
+    set("BufferLine" .. level, { fg = hex(comment_fg), sp = hex(color) })
+    set("BufferLine" .. level .. "Visible", { fg = hex(comment_fg), sp = hex(color) })
+    set("BufferLine" .. level .. "Selected", { fg = hex(color), sp = hex(color), bold = true, italic = true })
+    set("BufferLine" .. level .. "Diagnostic", { fg = dim_comment, sp = dim })
+    set("BufferLine" .. level .. "DiagnosticVisible", { fg = dim_comment })
+    set("BufferLine" .. level .. "DiagnosticSelected", { fg = dim, sp = dim, bold = true, italic = true })
+  end
+  set("BufferLineDiagnostic", { fg = dim_comment })
+  set("BufferLineDiagnosticVisible", { fg = dim_comment })
+  set("BufferLineDiagnosticSelected", { fg = shade(normal_fg, -25), bold = true, italic = true })
+
   set("BufferLineSeparator", {})
   set("BufferLineSeparatorVisible", {})
   set("BufferLineSeparatorSelected", {})

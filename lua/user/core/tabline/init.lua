@@ -5,13 +5,13 @@
 local M = {}
 
 local api, fn = vim.api, vim.fn
-local state = require("user.tabline.state")
-local render = require("user.tabline.render")
-local tabs = require("user.tabline.tabs")
-local highlights = require("user.tabline.highlights")
-local groups = require("user.tabline.groups")
-local offsets = require("user.tabline.offsets")
-local jumplist = require("user.tabline.jumplist")
+local state = require("user.core.tabline.state")
+local render = require("user.core.tabline.render")
+local tabs = require("user.core.tabline.tabs")
+local highlights = require("user.core.tabline.highlights")
+local groups = require("user.core.tabline.groups")
+local offsets = require("user.core.tabline.offsets")
+local jumplist = require("user.core.tabline.jumplist")
 
 M.active = false
 
@@ -20,7 +20,13 @@ M.active = false
 --- 連按切換 buffer 時計時器排不到，tabline 會慢一拍。force = true 時當下立即重算
 --- （BufEnter、BufModifiedSet、使用者指令）。session 載入期間一律走佇列，避免逐一重算。
 ---@param force boolean?
+-- 整段結果的快取：任何會改變 tabline 內容的事件都經過 refresh()，把版本號加 1；
+-- 版本號、目前 buffer、分頁排列、視窗寬度都沒變時直接回傳上次的字串（lualine 每秒的定時刷新等）
+local generation = 0
+local cache = { key = nil, str = nil }
+
 local function refresh(force)
+  generation = generation + 1
   local ok, lualine = pcall(require, "lualine")
   if ok then
     lualine.refresh({ place = { "tabline" }, force = force == true and vim.g.SessionLoad ~= 1 })
@@ -38,6 +44,16 @@ end
 --- 整行：[左側 offset][buffer 區塊][右側 offset][分頁]；jumplist 按鈕依設定放在 buffer 區塊左、右，
 --- 或固定在整行的正中央
 function M.component()
+  local key = table.concat({ generation, api.nvim_get_current_buf(), tabs.signature(), vim.o.columns }, ":")
+  if cache.key == key then
+    return cache.str
+  end
+  local str = M.render()
+  cache.key, cache.str = key, str
+  return str
+end
+
+function M.render()
   local columns = vim.o.columns
   local tabs_str, tabs_width = tabs.render()
   local off = offsets.get()
@@ -70,7 +86,7 @@ end
 --- 依顯示順序排列的 buffer（含收合組的 buffer）
 ---@return integer[] nav, integer? index 目前 buffer 的位置
 local function nav_order()
-  local nav = groups.arrange(state.get())
+  local nav = groups.arrange(state.visible())
   local current = api.nvim_get_current_buf()
   for i, buf in ipairs(nav) do
     if buf == current then
@@ -381,8 +397,17 @@ local function create_autocmds()
     tabs.invalidate()
     refresh()
   end)
-  -- 側欄（offset）開關、調整寬度
-  au({ "WinResized", "WinNew", "WinClosed" }, function()
+  -- 診斷數量：只在診斷改變時重算（insert 模式中依 update_in_insert 延後到離開 insert）
+  au("DiagnosticChanged", function()
+    require("user.core.tabline.diagnostics").mark_dirty()
+    refresh()
+  end)
+  au("InsertLeave", function()
+    refresh()
+  end)
+
+  -- 側欄（offset）開關、調整寬度；視窗顯示的 buffer 改變（Visible 狀態的顏色）
+  au({ "WinResized", "WinNew", "WinClosed", "WinEnter", "WinLeave", "BufWinEnter" }, function()
     refresh()
   end)
 

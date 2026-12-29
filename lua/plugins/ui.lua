@@ -1,4 +1,4 @@
--- tabline 切換：false 使用 lualine 版 tabline（user/tabline）；true 回到 bufferline.nvim + tabline.nvim。
+-- tabline 切換：false 使用 lualine 版 tabline（user/core/tabline）；true 回到 bufferline.nvim + tabline.nvim。
 -- 改完重開 nvim 生效。兩邊讀寫相同的 session 變數與同名指令，按鍵不必修改。
 local use_bufferline = false
 vim.g.user_use_bufferline = use_bufferline
@@ -725,11 +725,11 @@ return {
           lualine_y = {},
           lualine_z = {},
         },
-        tabline = (not use_bufferline) and require("user.tabline").lualine_tabline() or nil,
+        tabline = (not use_bufferline) and require("user.core.tabline").lualine_tabline() or nil,
       }
 
       if not use_bufferline then
-        require("user.tabline").setup()
+        require("user.core.tabline").setup()
       end
 
       -- 當其他功能把 laststatus 切成非 3 時，視為該功能暫時接管 statusline，

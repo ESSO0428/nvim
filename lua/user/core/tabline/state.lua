@@ -44,6 +44,26 @@ function M.get()
   return order
 end
 
+--- 套用 Nvim.builtin.bufferline.options.custom_filter（與 bufferline.nvim 共用，例如 log buffer 只在最後一個分頁顯示）
+--- 後，畫面上要顯示的 buffer。每次傳入新的清單 table，custom_filter 以 table 為 key 的快取每次都會重新判斷
+---@return integer[]
+function M.visible()
+  local order = M.get()
+  local filter = vim.tbl_get(Nvim or {}, "builtin", "bufferline", "options", "custom_filter")
+  if type(filter) ~= "function" then
+    return order
+  end
+  local nums = vim.list_slice(order)
+  local result = {}
+  for _, buf in ipairs(nums) do
+    local ok, keep = pcall(filter, buf, nums)
+    if not ok or keep then
+      result[#result + 1] = buf
+    end
+  end
+  return result
+end
+
 ---@param buf integer
 ---@return integer? index
 function M.index_of(buf)
