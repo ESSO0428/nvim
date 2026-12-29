@@ -131,7 +131,6 @@ local special_items = {
   },
   {
     name = "Tests",
-    priority = 2,
     icon = "",
     matcher = make_group_matcher("Tests"),
   },
