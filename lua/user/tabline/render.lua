@@ -312,14 +312,19 @@ function M.scroll(direction)
   end
 end
 
--- 分組標籤：" █名稱█ "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
+-- 分組標籤的左右端：與 bufferline 的 separator.pill 相同（半圓 + █，組成圓角膠囊形狀）。
+-- 用 \u 跳脫寫法，避免 Powerline 私有區字元在編輯時遺失
+local PILL_LEFT = "\u{e0b6}█"
+local PILL_RIGHT = "█\u{e0b4}"
+
+-- 分組標籤：" 名稱 "（收合時加 "(n)"），點擊切換收合；組結尾補一格空白
 local function group_start(g, count)
   local collapsed = require("user.tabline.groups").is_collapsed(g)
   local label = g.display_name .. (collapsed and ("(" .. count .. ")") or "")
   local str = hl("BufferLineFill") .. " " .. "%" .. g.index .. "@v:lua.UserTabline.group@"
-    .. hl("BufferLineGroupSeparator") .. "█" .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
-    .. hl("BufferLineGroupSeparator") .. "█" .. "%X" .. hl("BufferLineFill") .. " "
-  return { str = str, width = strwidth(label) + 4, key = "group:" .. g.id }
+    .. hl("BufferLineGroupSeparator") .. PILL_LEFT .. hl("BufferLineGroupLabel") .. label:gsub("%%", "%%%%")
+    .. hl("BufferLineGroupSeparator") .. PILL_RIGHT .. "%X" .. hl("BufferLineFill") .. " "
+  return { str = str, width = strwidth(label) + strwidth(PILL_LEFT) + strwidth(PILL_RIGHT) + 2, key = "group:" .. g.id }
 end
 
 local function group_end(g)
