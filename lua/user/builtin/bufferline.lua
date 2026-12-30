@@ -152,6 +152,9 @@ for _, key in ipairs({
 }) do
   selected_highlights[key] = { bg = selected_bg }
 end
+-- 目前 buffer 的同名前綴（例如 account/tests.py 的 account/）：預設是 Comment 色，在 selected_bg 上
+-- 對比只有 2.0，改用較亮的灰紫色（對比 4.6），仍保留斜體，與藍色檔名區分
+selected_highlights.duplicate_selected = { fg = "#b4bce0", italic = true, bg = selected_bg }
 
 Nvim.builtin.bufferline.highlights = vim.tbl_deep_extend("force", Nvim.builtin.bufferline.highlights or {}, {
   background = {
