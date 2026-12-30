@@ -4,8 +4,9 @@
 --      存完之後目前的 nvim 照常使用
 --   2. 存檔前備份舊檔：sessions/backup/<session 檔名>/<時間>.vim，保留最近 KEEP_COUNT 份，
 --      KEEP_DAYS 天內的也全部保留（兩個條件取聯集）；:SessionBackupRestore 挑時間點還原。
---      備份以「節點」為單位（像 git squash）：版面結構（開了哪些檔案、分頁與分割、分頁名稱）
---      與最新一份備份相同時，覆寫那一份，不另外新增；只差游標、捲動、視窗大小等不算新節點
+--      備份以「節點」為單位：版面結構（開了哪些檔案、分頁與分割、分頁名稱）相同就是同一個節點，
+--      每個節點只留一份（就地更新，位置與時間不變）；只差游標、捲動、視窗大小等不算新節點。
+--      還原舊節點不會新增備份，清單不變，只有 ● 移動
 --   3. 定時自動存檔：每 AUTOSAVE_MINUTES 分鐘與失焦（FocusLost）時，走上游的 autosave_session，
 --      設定（autosave_last_session、ignore_dirs、ignore_not_normal）全部照舊；不顯示任何訊息
 -- 載入時略過錯誤（摺疊、目錄不存在等）的部分在 lua/user/session.lua 的 utils.load_session。
@@ -116,44 +117,57 @@ local function file_fingerprint(file)
   return fp
 end
 
---- 相鄰而且指紋相同的備份只留最新的一份（同一個節點），舊的刪掉
+--- 每個節點只留一份備份：指紋相同的備份只保留最新的那份，其他刪掉
 local function squash(session_file)
-  local newer_key = nil
+  local seen = {}
   for _, file in ipairs(list_backups(session_file)) do
     local fp = file_fingerprint(file)
-    if fp and fp.key == newer_key then
+    if fp and seen[fp.key] then
       os.remove(file)
-    else
-      newer_key = fp and fp.key or nil
+    elseif fp then
+      seen[fp.key] = true
     end
   end
 end
 
---- 把目前的 session 檔複製進備份。與最新一份備份是同一個節點（指紋相同）時，覆寫那一份
+local function write(file, text)
+  local fd = io.open(file, "wb")
+  if not fd then
+    return false
+  end
+  fd:write(text)
+  fd:close()
+  return true
+end
+
+--- 把目前的 session 檔存進備份。每個節點（指紋）在清單裡只出現一次：
+--- 這個節點已經有備份時（不論新舊），就地更新那一份，檔名（＝清單中的位置與時間）不變；
+--- 沒見過的節點才新增。來回切換節點時清單不變，只有 ● 移動
 local function backup(session_file)
   local current = read(session_file)
   if not current then
     return
   end
-  local latest = list_backups(session_file)[1]
-  local latest_text = latest and read(latest)
-  if latest_text == current then
-    squash(session_file) -- 內容沒變不必新增，但舊的備份仍要合併（例如加入合併功能之前留下的）
-    return
+  local key = fingerprint(current).key
+  for _, file in ipairs(list_backups(session_file)) do
+    local fp = file_fingerprint(file)
+    if fp and fp.key == key then
+      if read(file) ~= current then
+        write(file, current)
+      end
+      squash(session_file) -- 合併舊的重複節點（例如加入這個功能之前留下的）
+      prune(session_file)
+      return
+    end
   end
   vim.fn.mkdir(backup_dir(session_file), "p")
-  local name = os.date("%Y%m%d-%H%M%S") .. ".vim"
-  local target = vim.fs.joinpath(backup_dir(session_file), name)
-  if latest_text and fingerprint(latest_text).key == fingerprint(current).key then
-    os.remove(latest) -- 同一個節點：用這次的內容與時間取代
-  elseif target == latest then
-    return -- 同一秒內存了兩次
-  end
-  local fd = io.open(target, "wb")
-  if fd then
-    fd:write(current)
-    fd:close()
-  end
+  -- 檔名用時間；同一秒內已有別的節點時往後順延，不能略過（會遺失這個狀態）
+  local now, target = os.time(), nil
+  repeat
+    target = vim.fs.joinpath(backup_dir(session_file), os.date("%Y%m%d-%H%M%S", now) .. ".vim")
+    now = now + 1
+  until not uv.fs_stat(target)
+  write(target, current)
   squash(session_file)
   prune(session_file)
 end
