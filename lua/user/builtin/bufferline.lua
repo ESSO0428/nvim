@@ -141,7 +141,7 @@ vim.api.nvim_set_hl(0, "BufferLineJumpDisabled", {
 -- highlight 覆寫（bufferline.nvim 與 lualine 版 tabline 共用；key 用 bufferline 的命名，
 -- 例如 buffer_selected = BufferLineBufferSelected）
 -- 目前 buffer 的底色：圖示會自動跟著套用，這裡列出其餘「目前 buffer」的部分，底色才不會斷開
-local selected_bg = "#2f3549"
+local selected_bg = "#394b70" -- tokyonight 的 blue7：與指示條同色系，tabline 其他地方沒有用到
 local readable_fg = "#a9b1d6" -- 沒選中的 buffer 文字（原本是 Comment 色 #71839b + 斜體，對比偏低）
 
 local selected_highlights = {}

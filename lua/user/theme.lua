@@ -207,9 +207,10 @@ pcall(set_dapui_highlights)
 
 vim.cmd "hi Folded guifg=#7aa2f7 guibg=#3b4261"
 vim.cmd "hi NormalNC ctermbg=none guibg=none"
-vim.cmd "hi BufferLineBufferSelected guifg=#3ab6f0"
-vim.cmd "hi BufferLineTabSelected guifg=#3ab6f0"
-vim.cmd "hi BufferLineNumbersSelected cterm=bold,italic gui=bold,italic guifg=#3ab6f0"
+-- 目前 buffer 的底色與 lua/user/builtin/bufferline.lua 的 selected_bg 相同（#394b70）
+vim.cmd "hi BufferLineBufferSelected gui=bold guifg=#3ab6f0 guibg=#394b70"
+vim.cmd "hi BufferLineTabSelected guifg=#3ab6f0 guibg=#394b70"
+vim.cmd "hi BufferLineNumbersSelected cterm=bold,italic gui=bold,italic guifg=#3ab6f0 guibg=#394b70"
 vim.cmd "hi LineNr guifg=#71839b"
 vim.cmd "hi CursorLineNr cterm=bold gui=bold guifg=#dbc074"
 
@@ -231,10 +232,10 @@ vim.cmd "hi DiffAddText gui=none guifg=none guibg=#2C6468"
 vim.cmd "hi TabLineFill guibg=none"
 vim.cmd "hi PanelHeading guibg=#000000 gui=nocombine"
 
-vim.cmd "hi BufferLineBufferSelected guifg=#3ab6f0"
+vim.cmd "hi BufferLineBufferSelected gui=bold guifg=#3ab6f0 guibg=#394b70"
 
-vim.cmd "hi BufferLineTabSelected guifg=#3ab6f0"
-vim.cmd "hi BufferLineNumbersSelected cterm=bold,italic gui=bold,italic guifg=#3ab6f0"
+vim.cmd "hi BufferLineTabSelected guifg=#3ab6f0 guibg=#394b70"
+vim.cmd "hi BufferLineNumbersSelected cterm=bold,italic gui=bold,italic guifg=#3ab6f0 guibg=#394b70"
 vim.cmd "hi LineNr guifg=#71839b"
 vim.cmd "hi CursorLineNr cterm=bold gui=bold guifg=#dbc074"
 vim.cmd "hi IlluminatedWord guibg=none"
