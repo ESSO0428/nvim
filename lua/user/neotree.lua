@@ -350,13 +350,9 @@ for k, v in pairs(custom_mappings_plus) do
 end
 local neotree_source = {}
 -- 检查 Docker 是否可用的函数
+-- 用 executable() 而不是 io.popen("command -v docker")：不必在啟動時開一個 shell，Windows 也能用
 local function is_docker_available()
-  -- 使用 'command -v' 来检查 Docker 是否安装
-  local handle = io.popen("command -v docker")
-  local result = handle:read("*a")
-  handle:close()
-
-  return result ~= ""
+  return vim.fn.executable("docker") == 1
 end
 
 -- 自定义的 netman.providers 版本
@@ -375,6 +371,37 @@ end
 package.preload["netman.providers"] = custom_netman_providers
 
 -- 现在，任何后续的 require("netman.providers") 调用都将返回你自定义的内容
+
+-- netman 的節點沒有 path：新版 neo-tree 的 name 元件會用 path 查 git 狀態，
+-- 在 neo-tree/git/init.lua 出錯，畫面顯示「Error rendering component name」（netman issue #219，上游未修）。
+-- 沒有 path 的節點不查 git 狀態顏色
+local ok_netman_components, netman_components = pcall(require, "netman.ui.neo-tree.components")
+if ok_netman_components then
+  local render_name = netman_components.name
+  netman_components.name = function(config, node, state)
+    if node.path == nil then
+      config = vim.tbl_extend("force", config, { use_git_status_colors = false })
+    end
+    return render_name(config, node, state)
+  end
+end
+
+-- netman 的 remote 來源沒有這些指令：共用按鍵在 remote 裡關掉，否則每次開啟都跳「Invalid mapping」警告
+local remote_unsupported_commands = {
+  navigate_up = true,
+  set_root = true,
+  clear_filter = true,
+  filter_on_submit = true,
+  prev_git_modified = true,
+  next_git_modified = true,
+  toggle_hidden = true,
+}
+local remote_mappings = {}
+for key, command in pairs(custom_mappings) do
+  if type(command) == "string" and remote_unsupported_commands[command] then
+    remote_mappings[key] = "none"
+  end
+end
 
 neotree_source = {
   "filesystem", -- Neotree filesystem source
@@ -455,7 +482,12 @@ neotree.setup({
         ["l"] = window_picker_open,
       }
     },
-  }
+  },
+  remote = {
+    window = {
+      mappings = remote_mappings,
+    },
+  },
 })
 function open_neo_tree()
   -- open the tree
