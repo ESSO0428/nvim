@@ -158,11 +158,17 @@ function M.render()
     return "%#tabline_a_to_b#" .. COMPONENT_RIGHT
   end
 
+  -- 分隔符號也算進分頁的點擊範圍：點它等於點那個分頁
   local function render_tab(t)
     local name = t.name:gsub("%%", "%%%%")
-    return separator(t) .. (t.current and "%#tabline_a_normal#" or "%#tabline_b_normal#")
-      .. "%" .. t.tabnr .. "@v:lua.UserTabline.tab@ " .. name .. "%T"
+    return "%" .. t.tabnr .. "@v:lua.UserTabline.tab@" .. separator(t)
+      .. (t.current and "%#tabline_a_normal#" or "%#tabline_b_normal#") .. " " .. name .. "%T"
   end
+  local function tab_width(t)
+    return vim.api.nvim_strwidth(SECTION_RIGHT) + vim.api.nvim_strwidth(" " .. t.name)
+  end
+  -- 畫面上由左到右的每一段：{ tabnr = 分頁編號（"..." 為 nil）, width = 寬度 }，拖曳時用來找滑鼠下的分頁
+  local pieces = { { tabnr = current, width = tab_width(tabs[current]) } }
 
   local function len(t)
     return fn.strchars(" " .. t.name) + 1
@@ -189,26 +195,57 @@ function M.render()
     end
     if before then
       line = render_tab(before) .. line
+      table.insert(pieces, 1, { tabnr = before.tabnr, width = tab_width(before) })
     end
     if after then
       line = line .. render_tab(after)
+      pieces[#pieces + 1] = { tabnr = after.tabnr, width = tab_width(after) }
     end
   end
+  local more_width = vim.api.nvim_strwidth(SECTION_RIGHT .. "...")
   if total > max_length then
     if before then
       line = "%#tabline_b_to_c#" .. SECTION_RIGHT .. "%#tabline_b_normal#..." .. line
+      table.insert(pieces, 1, { width = more_width })
     end
     if after and i == 1 then
       line = line .. "%#tabline_b_to_a#" .. SECTION_RIGHT .. "%#tabline_b_normal#..."
+      pieces[#pieces + 1] = { width = more_width }
     elseif after then
       line = line .. "%#tabline_a_to_b#" .. COMPONENT_RIGHT .. "%#tabline_b_normal#..."
+      pieces[#pieces + 1] = { width = more_width }
     end
   end
 
-  local str = "%#TabLineFill#%999X" .. line
+  -- 不加 tabline.nvim 原本的 %999X：那會讓第一個分隔符號變成「關閉目前分頁」的點擊區，點一下就關掉分頁
+  local str = "%#TabLineFill#" .. line
   local width = vim.api.nvim_eval_statusline(str, { use_tabline = true }).width
-  cached = { str = str, width = width, signature = signature }
+  cached = { str = str, width = width, signature = signature, pieces = pieces }
   return str, width
+end
+
+--- 滑鼠所在欄位（1 起算，與 getmousepos().screencol 相同）下的分頁編號；不在分頁名稱上回傳 nil。
+--- 分頁區固定畫在整行最右邊
+---@param screencol integer
+---@return integer?
+function M.tab_at(screencol)
+  if not cached or not cached.pieces or cached.signature ~= M.signature() then
+    M.render() -- 切換、新增、移動分頁後快取可能過期，還沒重畫前先重算
+  end
+  if not cached or not cached.pieces then
+    return nil
+  end
+  local col = screencol - (vim.o.columns - cached.width)
+  if col < 1 then
+    return nil
+  end
+  for _, piece in ipairs(cached.pieces) do
+    if col <= piece.width then
+      return piece.tabnr
+    end
+    col = col - piece.width
+  end
+  return nil
 end
 
 return M

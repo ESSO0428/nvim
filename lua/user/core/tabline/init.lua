@@ -270,6 +270,44 @@ end
 -- 指令（與 bufferline / tabline.nvim 同名）
 ---------------------------------------------------------------------------
 
+-- tabline 上的拖曳：Neovim 內建會把目前分頁移到滑鼠下那一格的「分頁編號」，
+-- 但 buffer 區、空白、分隔符號的編號是 0（移到最後）或 buffer 編號，點 buffer 時手滑一下分頁就亂跳。
+-- 改成自己處理：從分頁名稱按下、拖到另一個分頁名稱上才移動（像瀏覽器分頁），其他情況不動；
+-- 在 tabline 以外按下的拖曳（選取文字、調整視窗）照舊
+local function create_mouse_mappings()
+  local modes = { "n", "v", "o", "i" }
+  local function tabline_shown()
+    local show = vim.o.showtabline
+    return show == 2 or (show == 1 and fn.tabpagenr("$") > 1)
+  end
+  -- 按下時記住是不是按在分頁名稱上（回傳原本的按鍵，點擊行為不變）
+  local press_on_tab = false
+  local press_in_tabline = false
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local pos = fn.getmousepos()
+    press_in_tabline = pos.screenrow == 1 and tabline_shown()
+    press_on_tab = press_in_tabline and tabs.tab_at(pos.screencol) ~= nil
+    return "<LeftMouse>"
+  end, { expr = true, desc = "Remember whether the click started on a tab label" })
+  vim.keymap.set(modes, "<LeftDrag>", function()
+    if not press_in_tabline then
+      return "<LeftDrag>"
+    end
+    local pos = fn.getmousepos()
+    local target = press_on_tab and pos.screenrow == 1 and tabs.tab_at(pos.screencol) or nil
+    local current = fn.tabpagenr()
+    if target and target ~= current then
+      -- expr 對應裡不能改分頁（textlock），排到之後執行
+      vim.schedule(function()
+        vim.cmd("tabmove " .. (target < current and target - 1 or target))
+        tabs.invalidate()
+        refresh(true)
+      end)
+    end
+    return ""
+  end, { expr = true, desc = "Drag tabs in the tabline; ignore drags elsewhere on it" })
+end
+
 local function create_commands()
   local cmd = api.nvim_create_user_command
   cmd("BufferLineCycleNext", function() M.cycle(1) end, { force = true })
@@ -516,6 +554,7 @@ function M.setup()
   groups.restore_collapsed()
   create_commands()
   create_autocmds()
+  create_mouse_mappings()
 end
 
 return M
